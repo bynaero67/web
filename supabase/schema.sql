@@ -499,3 +499,133 @@ CREATE INDEX IF NOT EXISTS support_emails_status_idx ON support_emails (status);
 
 ALTER TABLE support_emails ENABLE ROW LEVEL SECURITY;
 
+CREATE TABLE IF NOT EXISTS monetization_provider_settings (
+  provider TEXT PRIMARY KEY,
+  enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  api_key_encrypted TEXT,
+  api_key_preview TEXT,
+  full_script_api_encrypted TEXT,
+  full_script_api_preview TEXT,
+  publisher_id TEXT,
+  link_url TEXT NOT NULL DEFAULT '',
+  anti_bypass_token_encrypted TEXT,
+  anti_bypass_token_preview TEXT,
+  anti_bypass_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  allowed_redirect_domains JSONB NOT NULL DEFAULT '[]'::jsonb,
+  checkpoint_links JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_by_admin_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE verification_sessions ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'lootlabs';
+
+CREATE TABLE IF NOT EXISTS bot_key_links (
+  owner_key TEXT PRIMARY KEY,
+  platform TEXT NOT NULL,
+  platform_user_id TEXT NOT NULL,
+  user_tag TEXT,
+  session_id TEXT NOT NULL,
+  sealed_session_token TEXT NOT NULL,
+  handoff_token_hash TEXT NOT NULL,
+  plan_id TEXT NOT NULL,
+  plan_name TEXT NOT NULL,
+  duration_hours INTEGER NOT NULL,
+  active_url TEXT NOT NULL,
+  is_dynamic_lootlabs BOOLEAN NOT NULL DEFAULT FALSE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS bot_key_links_handoff_hash_idx ON bot_key_links (handoff_token_hash);
+CREATE INDEX IF NOT EXISTS bot_key_links_session_idx ON bot_key_links (session_id);
+CREATE INDEX IF NOT EXISTS bot_key_links_expires_idx ON bot_key_links (expires_at);
+
+CREATE TABLE IF NOT EXISTS hosted_scripts (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  content TEXT NOT NULL,
+  content_type TEXT NOT NULL DEFAULT 'text/plain; charset=utf-8',
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  is_protected BOOLEAN NOT NULL DEFAULT FALSE,
+  is_obfuscated BOOLEAN NOT NULL DEFAULT FALSE,
+  size_bytes INTEGER NOT NULL,
+  checksum TEXT NOT NULL,
+  hit_count INTEGER NOT NULL DEFAULT 0,
+  last_accessed_at TIMESTAMPTZ,
+  author_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  author_label TEXT NOT NULL DEFAULT 'Admin',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS hosted_scripts_slug_idx ON hosted_scripts (slug);
+CREATE INDEX IF NOT EXISTS hosted_scripts_created_idx ON hosted_scripts (created_at);
+CREATE INDEX IF NOT EXISTS hosted_scripts_enabled_idx ON hosted_scripts (enabled);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL DEFAULT 'system',
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  target_user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  action_url TEXT,
+  created_by_admin_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_by_label TEXT NOT NULL DEFAULT 'System',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS notifications_target_user_idx ON notifications (target_user_id);
+CREATE INDEX IF NOT EXISTS notifications_type_idx ON notifications (type);
+CREATE INDEX IF NOT EXISTS notifications_created_idx ON notifications (created_at);
+
+CREATE TABLE IF NOT EXISTS notification_reads (
+  id TEXT PRIMARY KEY,
+  notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  read_at TIMESTAMPTZ,
+  dismissed BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS notification_reads_unique_idx ON notification_reads (notification_id, user_id);
+CREATE INDEX IF NOT EXISTS notification_reads_user_idx ON notification_reads (user_id);
+
+CREATE TABLE IF NOT EXISTS pastes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'luau',
+  visibility TEXT NOT NULL DEFAULT 'public',
+  raw_slug TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ,
+  views INTEGER NOT NULL DEFAULT 0,
+  copy_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pastes_raw_slug_idx ON pastes (raw_slug);
+CREATE INDEX IF NOT EXISTS pastes_user_id_idx ON pastes (user_id);
+CREATE INDEX IF NOT EXISTS pastes_visibility_idx ON pastes (visibility);
+CREATE INDEX IF NOT EXISTS pastes_language_idx ON pastes (language);
+CREATE INDEX IF NOT EXISTS pastes_created_at_idx ON pastes (created_at);
+CREATE INDEX IF NOT EXISTS pastes_expires_at_idx ON pastes (expires_at);
+
+CREATE TABLE IF NOT EXISTS paste_reports (
+  id TEXT PRIMARY KEY,
+  paste_id TEXT NOT NULL REFERENCES pastes(id) ON DELETE CASCADE,
+  reporter_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL,
+  details TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS paste_reports_paste_id_idx ON paste_reports (paste_id);
+CREATE INDEX IF NOT EXISTS paste_reports_created_at_idx ON paste_reports (created_at);
+
+ALTER TABLE monetization_provider_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE bot_key_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hosted_scripts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notification_reads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pastes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE paste_reports ENABLE ROW LEVEL SECURITY;
+
+
