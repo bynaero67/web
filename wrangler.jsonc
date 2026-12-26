@@ -1,11 +1,12 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "naeroo",
+  "name": "web",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-20",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/api/*",
       "/auth/*",
@@ -13,26 +14,5 @@
       "/healthz",
       "/raw/*"
     ]
-  },
-  "containers": [
-    {
-      "class_name": "NaeroApiContainer",
-      "image": "./Dockerfile",
-      "max_instances": 1
-    }
-  ],
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "NAERO_API",
-        "class_name": "NaeroApiContainer"
-      }
-    ]
-  },
-  "exports": {
-    "NaeroApiContainer": {
-      "type": "durable-object",
-      "storage": "sqlite"
-    }
   }
 }

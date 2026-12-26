@@ -1,13 +1,6 @@
-import { Container } from "@cloudflare/containers";
-
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
-  NAERO_API: {
-    getByName(name: string): {
-      fetch(request: Request): Promise<Response>;
-    };
-  };
-  [key: string]: unknown;
+  NAERO_API_ORIGIN?: string;
 }
 
 const DYNAMIC_PREFIXES = ["/api/", "/auth/", "/raw/"];
@@ -27,30 +20,30 @@ function jsonError(status: number, error: string): Response {
   });
 }
 
-/**
- * Runs the existing Naero Express API inside a Cloudflare Container.
- * Secrets configured on the Worker are forwarded only to this private
- * container process; they are never exposed to browser assets.
- */
-export class NaeroApiContainer extends Container {
-  defaultPort = 3000;
-  sleepAfter = "24h";
-  envVars: Record<string, string> = {};
-
-  constructor(ctx: any, env: Env) {
-    super(ctx, env);
-    const forwarded: Record<string, string> = {
-      NODE_ENV: "production",
-      PORT: "3000",
-    };
-
-    for (const [key, value] of Object.entries(env)) {
-      if (typeof value === "string" && value.length > 0 && key !== "NAERO_API_ORIGIN") {
-        forwarded[key] = value;
-      }
+function parseSafeOrigin(raw: string | undefined): URL | null {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
     }
-
-    this.envVars = forwarded;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host === "169.254.169.254" ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
   }
 }
 
@@ -59,21 +52,35 @@ export default {
     const incoming = new URL(request.url);
 
     if (isDynamicPath(incoming.pathname)) {
+      const origin = parseSafeOrigin(env.NAERO_API_ORIGIN);
+      if (!origin) {
+        return jsonError(
+          503,
+          "API backend origin is not configured yet. Set the NAERO_API_ORIGIN variable on your Cloudflare Worker to your hosted Express server URL."
+        );
+      }
+
       try {
+        const target = new URL(incoming.pathname + incoming.search, origin.origin);
         const headers = new Headers(request.headers);
         headers.set("X-Forwarded-Host", incoming.host);
         headers.set("X-Forwarded-Proto", incoming.protocol.replace(":", ""));
         headers.set("X-Forwarded-For", request.headers.get("CF-Connecting-IP") || "");
         headers.set("X-Naero-Worker-Proxy", "1");
 
-        const forwarded = new Request(request, { headers });
-        const api = env.NAERO_API.getByName("naero-api");
-        return await api.fetch(forwarded);
+        const method = request.method.toUpperCase();
+        const hasBody = method !== "GET" && method !== "HEAD";
+        return await fetch(target.toString(), {
+          method,
+          headers,
+          body: hasBody ? request.body : undefined,
+          redirect: "manual",
+        });
       } catch (error) {
-        console.error("Naero API container request failed:", error);
+        console.error("Naero API proxy request failed:", error);
         return jsonError(
-          503,
-          "Naero API container is starting or unavailable. Check the Cloudflare Containers deployment and logs."
+          502,
+          "Unable to reach the configured API backend. Verify NAERO_API_ORIGIN is online."
         );
       }
     }
