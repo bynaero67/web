@@ -577,7 +577,10 @@ export function verifyMutationOrigin(req: Request, res: Response, next: NextFunc
     req.path === '/keys/validate' ||
     req.path === '/keys/verify' ||
     req.path === '/lootlabs/postback' ||
-    req.path.startsWith('/lootlabs/postback/')
+    req.path.startsWith('/lootlabs/postback/') ||
+    req.path === '/mcp' ||
+    req.path.startsWith('/mcp/') ||
+    req.path.startsWith('/rbx-bridge/')
   ) {
     next();
     return;

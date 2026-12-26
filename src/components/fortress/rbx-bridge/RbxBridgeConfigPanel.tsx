@@ -26,6 +26,8 @@ interface CredentialsSummary {
   authTokenPreview: string | null;
   hasClientToken: boolean;
   clientTokenPreview: string | null;
+  hasMcpToken?: boolean;
+  mcpTokenPreview?: string | null;
 }
 
 const DEFAULT_CFG: RbxBridgeConfigDto = {
@@ -52,23 +54,33 @@ export function RbxBridgeConfigPanel() {
   const [authTokenInput, setAuthTokenInput] = useState('');
   const [clearAuthToken, setClearAuthToken] = useState(false);
   const [freshClientToken, setFreshClientToken] = useState<string | null>(null);
+  const [freshMcpToken, setFreshMcpToken] = useState<string | null>(null);
+  const [mcpUrl, setMcpUrl] = useState('');
+  const [loadstringTemplate, setLoadstringTemplate] = useState('');
   const [copiedToken, setCopiedToken] = useState(false);
+  const [copiedMcpToken, setCopiedMcpToken] = useState(false);
+  const [copiedLoadstring, setCopiedLoadstring] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [rotating, setRotating] = useState(false);
+  const [rotatingMcp, setRotatingMcp] = useState(false);
   const { toast } = useToast();
 
   const loadConfig = useCallback(async () => {
     setLoading(true);
     const res = await apiFetch<{
       config: RbxBridgeConfigDto;
+      mcpUrl?: string;
+      loadstring?: string;
       credentials: CredentialsSummary;
       error?: string;
     }>('/api/fortress/rbx-bridge/config');
     if (res.ok) {
       setConfig(res.data.config);
       setCredentials(res.data.credentials);
+      if (res.data.mcpUrl) setMcpUrl(res.data.mcpUrl);
+      if (res.data.loadstring) setLoadstringTemplate(res.data.loadstring);
     } else {
       toast({
         type: 'error',
@@ -185,6 +197,66 @@ export function RbxBridgeConfigPanel() {
       setCopiedToken(true);
       toast({ type: 'copied', title: 'Token copied' });
       window.setTimeout(() => setCopiedToken(false), 1800);
+    } catch {
+      toast({ type: 'error', title: 'Copy failed' });
+    }
+  };
+
+  const handleRotateMcpToken = async () => {
+    setRotatingMcp(true);
+    const res = await apiFetch<{ ok?: boolean; token?: string; preview?: string; error?: string }>(
+      '/api/fortress/rbx-bridge/mcp-token/rotate',
+      { method: 'POST' }
+    );
+    if (res.ok && res.data.token) {
+      setFreshMcpToken(res.data.token);
+      setCredentials((prev) => ({
+        ...prev,
+        hasMcpToken: true,
+        mcpTokenPreview: res.data.preview || prev.mcpTokenPreview,
+      }));
+      toast({
+        type: 'success',
+        title: 'MCP token rotated',
+        description: 'Copy it now — it will not be shown again.',
+      });
+    } else {
+      toast({
+        type: 'error',
+        title: 'MCP token rotation failed',
+        description: res.data?.error || 'Could not generate a new MCP token.',
+      });
+    }
+    setRotatingMcp(false);
+  };
+
+  const handleCopyMcpToken = async () => {
+    if (!freshMcpToken) return;
+    try {
+      await navigator.clipboard.writeText(freshMcpToken);
+      setCopiedMcpToken(true);
+      toast({ type: 'copied', title: 'MCP token copied' });
+      window.setTimeout(() => setCopiedMcpToken(false), 1800);
+    } catch {
+      toast({ type: 'error', title: 'Copy failed' });
+    }
+  };
+
+  const readyLoadstring = freshClientToken && loadstringTemplate
+    ? loadstringTemplate.replace('YOUR_BRIDGE_TOKEN', freshClientToken)
+    : loadstringTemplate;
+
+  const handleCopyReadyLoadstring = async () => {
+    if (!readyLoadstring) return;
+    try {
+      await navigator.clipboard.writeText(readyLoadstring);
+      setCopiedLoadstring(true);
+      toast({
+        type: 'copied',
+        title: 'Loadstring copied',
+        description: freshClientToken ? 'Includes your newly generated token.' : 'Replace YOUR_BRIDGE_TOKEN before executing.',
+      });
+      window.setTimeout(() => setCopiedLoadstring(false), 1800);
     } catch {
       toast({ type: 'error', title: 'Copy failed' });
     }
@@ -396,9 +468,9 @@ export function RbxBridgeConfigPanel() {
         </p>
 
         {freshClientToken && (
-          <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/8 p-4 space-y-2.5">
+          <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/8 p-4 space-y-3">
             <p className="text-xs font-medium text-emerald-300">
-              Copy this token now — it will never be displayed again.
+              Copy this token or loadstring now — the token will never be displayed again.
             </p>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <code className="flex-1 rounded-lg border border-[#41474C] bg-[#0F1016] px-3 py-2 text-xs font-mono text-[#F2F1ED] break-all">
@@ -406,7 +478,75 @@ export function RbxBridgeConfigPanel() {
               </code>
               <Button variant="secondary" size="sm" onClick={() => void handleCopyToken()} className="whitespace-nowrap">
                 {copiedToken ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedToken ? 'Copied' : 'Copy'}</span>
+                <span>{copiedToken ? 'Copied' : 'Copy token'}</span>
+              </Button>
+            </div>
+            {readyLoadstring && (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2 border-t border-emerald-500/20">
+                <code className="flex-1 rounded-lg border border-[#41474C] bg-[#0F1016] px-3 py-2 text-xs font-mono text-emerald-200 break-all">
+                  {readyLoadstring}
+                </code>
+                <Button variant="primary" size="sm" onClick={() => void handleCopyReadyLoadstring()} className="whitespace-nowrap">
+                  {copiedLoadstring ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedLoadstring ? 'Copied' : 'Copy loadstring'}</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* MCP Server Bearer Token */}
+      <section className={cn(BRIDGE_PANEL_CLASS, 'p-6 space-y-4')}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#41474C]/45">
+          <div>
+            <h2 className="text-base font-semibold text-[#F2F1ED] flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-[#A3ABB8]" />
+              <span>MCP Server Access (ChatGPT / AI Clients)</span>
+            </h2>
+            <p className="mt-0.5 text-xs text-[#747A87]">
+              Streamable HTTP MCP endpoint for sending commands, checking sessions, and reading logs. Token hash only is stored server-side.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={rotatingMcp}
+            onClick={() => void handleRotateMcpToken()}
+            className="whitespace-nowrap self-start sm:self-auto"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>{credentials.hasMcpToken ? 'Rotate MCP token' : 'Generate MCP token'}</span>
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+          <div className={cn(BRIDGE_SURFACE_CLASS, 'px-3.5 py-2.5')}>
+            <span className="text-[#747A87] block mb-1">Endpoint URL</span>
+            <span className="text-[#F2F1ED] break-all">{mcpUrl || 'Loading...'}</span>
+          </div>
+          <div className={cn(BRIDGE_SURFACE_CLASS, 'px-3.5 py-2.5')}>
+            <span className="text-[#747A87] block mb-1">Bearer token status</span>
+            <span className="text-[#F2F1ED]">
+              {credentials.hasMcpToken
+                ? `Active (${credentials.mcpTokenPreview || 'configured'})`
+                : 'Not generated yet'}
+            </span>
+          </div>
+        </div>
+
+        {freshMcpToken && (
+          <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/8 p-4 space-y-2.5">
+            <p className="text-xs font-medium text-emerald-300">
+              Copy this MCP bearer token now — it will never be displayed again.
+            </p>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <code className="flex-1 rounded-lg border border-[#41474C] bg-[#0F1016] px-3 py-2 text-xs font-mono text-[#F2F1ED] break-all">
+                {freshMcpToken}
+              </code>
+              <Button variant="secondary" size="sm" onClick={() => void handleCopyMcpToken()} className="whitespace-nowrap">
+                {copiedMcpToken ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedMcpToken ? 'Copied' : 'Copy token'}</span>
               </Button>
             </div>
           </div>

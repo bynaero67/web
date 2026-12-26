@@ -71,6 +71,8 @@ export interface RbxBridgeStatusDto {
   hasAuthToken: boolean;
   hasClientToken: boolean;
   clientTokenPreview: string | null;
+  hasMcpToken?: boolean;
+  mcpTokenPreview?: string | null;
   capabilities: RbxBridgeCapability[];
   recentLogs: RbxBridgeActivityLog[];
 }

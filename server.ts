@@ -83,6 +83,7 @@ import { obfuscateWithCipher } from './src/lib/cipher-obfuscator.ts';
 import { sendPasswordResetEmail, sendVerificationOtpEmail } from './src/lib/email.ts';
 import { createFortressAdminRouter, createPublicAccessRouter } from './src/lib/fortress-routes.ts';
 import { createPublicRbxBridgeRouter } from './src/lib/rbx-bridge.ts';
+import { createMcpRouter } from './src/lib/rbx-bridge-mcp.ts';
 import { createPastebinRouter } from './src/lib/pastebin-routes.ts';
 import { pastebinStore } from './src/db/pastebin-store.ts';
 import { generateSecureAccessKey, getEncryptionStatus } from './src/lib/fortress-security.ts';
@@ -609,6 +610,7 @@ app.delete('/api/fortress/media/:id', requireAdminMiddleware, async (req: Authen
 // Mount Fortress public verification/access/claim/validator/postback and admin routers
 app.use('/api', createPublicAccessRouter());
 app.use('/api', createPublicRbxBridgeRouter());
+app.use('/api', createMcpRouter());
 app.use('/api/fortress', createFortressAdminRouter());
 app.use('/api/pastes', createPastebinRouter());
 

@@ -91,11 +91,240 @@ const CONFIG_SECRET_NAME = 'RBX_BRIDGE_CONFIG';
 const AUTH_TOKEN_SECRET_NAME = 'RBX_BRIDGE_AUTH_TOKEN';
 const CLIENT_TOKEN_HASH_NAME = 'RBX_BRIDGE_CLIENT_TOKEN_HASH';
 const CLIENT_TOKEN_PREVIEW_NAME = 'RBX_BRIDGE_CLIENT_TOKEN_PREVIEW';
+const MCP_TOKEN_HASH_NAME = 'RBX_BRIDGE_MCP_TOKEN_HASH';
+const MCP_TOKEN_PREVIEW_NAME = 'RBX_BRIDGE_MCP_TOKEN_PREVIEW';
 const STATE_SECRET_NAME = 'RBX_BRIDGE_RUNTIME_STATE';
 
 const MAX_SESSIONS = 100;
 const MAX_LOGS = 200;
+const MAX_COMMANDS = 200;
+const COMMAND_TTL_MS = 5 * 60 * 1000;
 const PROCESS_BOOT_AT = Date.now();
+
+export type RbxBridgeCommandAction =
+  | 'ping'
+  | 'get_player_info'
+  | 'get_workspace_summary'
+  | 'notify'
+  | 'set_overlay_text'
+  | 'execute_lua'
+  | 'disconnect';
+
+export interface RbxBridgeCommandRecord {
+  id: string;
+  sessionId: string;
+  action: RbxBridgeCommandAction;
+  args: Record<string, unknown>;
+  status: 'queued' | 'dispatched' | 'completed' | 'failed';
+  createdAt: string;
+  dispatchedAt: string | null;
+  completedAt: string | null;
+  result: unknown;
+  error: string | null;
+}
+
+const commandStore = new Map<string, RbxBridgeCommandRecord>();
+const commandWaiters = new Map<string, Array<(cmd: RbxBridgeCommandRecord) => void>>();
+
+function pruneExpiredCommands(): void {
+  const cutoff = Date.now() - COMMAND_TTL_MS;
+  for (const [id, cmd] of commandStore.entries()) {
+    const createdMs = new Date(cmd.createdAt).getTime();
+    if (!Number.isFinite(createdMs) || createdMs < cutoff) {
+      commandStore.delete(id);
+      commandWaiters.delete(id);
+    }
+  }
+  if (commandStore.size > MAX_COMMANDS) {
+    const keys = Array.from(commandStore.keys());
+    for (const key of keys.slice(0, commandStore.size - MAX_COMMANDS)) {
+      commandStore.delete(key);
+      commandWaiters.delete(key);
+    }
+  }
+}
+
+function notifyCommandWaiters(cmd: RbxBridgeCommandRecord): void {
+  const list = commandWaiters.get(cmd.id);
+  if (!list) return;
+  commandWaiters.delete(cmd.id);
+  for (const fn of list) {
+    try {
+      fn(cmd);
+    } catch {
+      // ignore waiter errors
+    }
+  }
+}
+
+export async function enqueueBridgeCommand(input: {
+  sessionId?: string;
+  action: RbxBridgeCommandAction;
+  args?: Record<string, unknown>;
+  actorLabel?: string;
+}): Promise<{ ok: true; command: RbxBridgeCommandRecord } | { ok: false; error: string }> {
+  pruneExpiredCommands();
+  const [config, state] = await Promise.all([loadConfig(), loadState()]);
+  const sessions = refreshSessionLiveness(state, config.heartbeatTimeoutSeconds);
+  const target = input.sessionId
+    ? sessions.find((s) => s.id === input.sessionId)
+    : sessions.find((s) => s.status === 'connected');
+
+  if (!target) {
+    return {
+      ok: false,
+      error: input.sessionId
+        ? `Session "${input.sessionId}" was not found.`
+        : 'No active Roblox session is currently connected.',
+    };
+  }
+  if (target.status === 'disconnected') {
+    return { ok: false, error: `Session "${target.id}" is disconnected.` };
+  }
+  if (target.source !== 'native_handshake') {
+    return {
+      ok: false,
+      error: 'Commands can only be dispatched to sessions connected through the Naero Roblox loader.',
+    };
+  }
+
+  const cmd: RbxBridgeCommandRecord = {
+    id: crypto.randomUUID(),
+    sessionId: target.id,
+    action: input.action,
+    args: input.args && typeof input.args === 'object' ? input.args : {},
+    status: 'queued',
+    createdAt: new Date().toISOString(),
+    dispatchedAt: null,
+    completedAt: null,
+    result: null,
+    error: null,
+  };
+  commandStore.set(cmd.id, cmd);
+
+  state.totalRequests += 1;
+  state.lastCommunicationAt = cmd.createdAt;
+  appendLog(state, {
+    eventType: 'request_received',
+    level: 'info',
+    status: 'queued',
+    description: `MCP command "${cmd.action}" queued for ${target.robloxUsername || target.clientIdMasked} by ${input.actorLabel || 'MCP client'}.`,
+    sessionId: target.id,
+  });
+  await persistState(state, false);
+  return { ok: true, command: cmd };
+}
+
+export function waitForBridgeCommandResult(
+  commandId: string,
+  timeoutMs = 10_000
+): Promise<RbxBridgeCommandRecord | null> {
+  const existing = commandStore.get(commandId);
+  if (!existing) return Promise.resolve(null);
+  if (existing.status === 'completed' || existing.status === 'failed') {
+    return Promise.resolve(existing);
+  }
+  const capped = Math.max(500, Math.min(12_000, timeoutMs));
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      const list = commandWaiters.get(commandId);
+      if (list) {
+        commandWaiters.set(
+          commandId,
+          list.filter((fn) => fn !== onDone)
+        );
+      }
+      resolve(commandStore.get(commandId) ?? null);
+    }, capped);
+
+    const onDone = (cmd: RbxBridgeCommandRecord) => {
+      clearTimeout(timer);
+      resolve(cmd);
+    };
+
+    const existingList = commandWaiters.get(commandId) ?? [];
+    existingList.push(onDone);
+    commandWaiters.set(commandId, existingList);
+  });
+}
+
+export function getBridgeCommand(commandId: string): RbxBridgeCommandRecord | null {
+  pruneExpiredCommands();
+  return commandStore.get(commandId) ?? null;
+}
+
+export async function getBridgeStatusSnapshot(mcpTokenConfigured = true) {
+  const [config, state, authTok, clientHash, clientPreview, mcpHash, mcpPreview] = await Promise.all([
+    loadConfig(),
+    loadState(),
+    fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, AUTH_TOKEN_SECRET_NAME).catch(() => null),
+    fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, CLIENT_TOKEN_HASH_NAME).catch(() => null),
+    fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, CLIENT_TOKEN_PREVIEW_NAME).catch(() => null),
+    fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, MCP_TOKEN_HASH_NAME).catch(() => null),
+    fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, MCP_TOKEN_PREVIEW_NAME).catch(() => null),
+  ]);
+  return buildStatusSummary(config, state, {
+    hasAuthToken: Boolean(authTok),
+    hasClientToken: Boolean(clientHash),
+    clientTokenPreview: clientPreview || null,
+    hasMcpToken: mcpTokenConfigured && Boolean(mcpHash),
+    mcpTokenPreview: mcpPreview || null,
+  });
+}
+
+export async function listBridgeSessions(statusFilter?: string): Promise<RbxBridgeSessionRecord[]> {
+  const [config, state] = await Promise.all([loadConfig(), loadState()]);
+  const all = refreshSessionLiveness(state, config.heartbeatTimeoutSeconds);
+  const filter = (statusFilter || '').trim().toLowerCase();
+  if (!filter || filter === 'all') return all;
+  return all.filter((s) => s.status === filter);
+}
+
+export async function listBridgeLogs(options?: {
+  level?: string;
+  limit?: number;
+}): Promise<RbxBridgeActivityLog[]> {
+  const state = await loadState();
+  const level = (options?.level || '').trim().toLowerCase();
+  const limit = Math.max(1, Math.min(100, Number(options?.limit) || 25));
+  const filtered = level && level !== 'all' ? state.logs.filter((l) => l.level === level) : state.logs;
+  return filtered.slice(0, limit);
+}
+
+export async function disconnectBridgeSessionById(
+  sessionId: string,
+  actorLabel = 'MCP client'
+): Promise<{ ok: true; session: RbxBridgeSessionRecord } | { ok: false; error: string }> {
+  const state = await loadState();
+  const session = state.sessions.find((s) => s.id === sessionId);
+  if (!session) {
+    return { ok: false, error: `Session "${sessionId}" was not found.` };
+  }
+  session.status = 'disconnected';
+  session.disconnectedAt = new Date().toISOString();
+  appendLog(state, {
+    eventType: 'session_disconnected',
+    level: 'warning',
+    status: 'disconnected',
+    description: `Disconnected by ${actorLabel} (${session.robloxUsername || session.clientIdMasked}).`,
+    sessionId,
+  });
+  await persistState(state, true);
+  return { ok: true, session };
+}
+
+export async function verifyMcpBearerToken(req: Request): Promise<boolean> {
+  const storedHash = await fortressStore
+    .getUnsealedIntegrationSecret(INTEGRATION_KEY, MCP_TOKEN_HASH_NAME)
+    .catch(() => null);
+  if (!storedHash) return false;
+  const authHeader = String(req.headers.authorization || '').trim();
+  const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+  const headerKey = String(req.headers['x-mcp-token'] || '').trim();
+  const provided = bearer || headerKey;
+  if (!provided || provided.length < 16) return false;
+  return safeEqualHex(sha256Hex(provided), storedHash);
+}
 
 const DEFAULT_CONFIG: RbxBridgeConfig = {
   serverUrl: '',
@@ -517,7 +746,13 @@ async function runExternalHealthCheck(
 function buildStatusSummary(
   config: RbxBridgeConfig,
   state: PersistedBridgeState,
-  meta: { hasAuthToken: boolean; hasClientToken: boolean; clientTokenPreview: string | null }
+  meta: {
+    hasAuthToken: boolean;
+    hasClientToken: boolean;
+    clientTokenPreview: string | null;
+    hasMcpToken?: boolean;
+    mcpTokenPreview?: string | null;
+  }
 ) {
   const sessions = refreshSessionLiveness(state, config.heartbeatTimeoutSeconds);
   const activeSessions = sessions.filter((s) => s.status === 'connected').length;
@@ -556,11 +791,19 @@ function buildStatusSummary(
 
   const capabilities: Array<{ id: string; label: string; available: boolean; detail: string }> = [
     {
+      id: 'mcp_server',
+      label: 'MCP Server (ChatGPT / AI Tools)',
+      available: Boolean(meta.hasMcpToken),
+      detail: meta.hasMcpToken
+        ? 'Streamable HTTP MCP endpoint (/api/mcp) ready with bearer auth'
+        : 'Generate an MCP token in Configuration to connect AI clients',
+    },
+    {
       id: 'handshake',
-      label: 'Client Handshake & Heartbeat',
+      label: 'Client Handshake & Command Queue',
       available: meta.hasClientToken,
       detail: meta.hasClientToken
-        ? 'Native Naero handshake endpoint active'
+        ? 'Loadstring loader, polling, and heartbeat active'
         : 'Generate a client token in Configuration to enable',
     },
     {
@@ -578,19 +821,10 @@ function buildStatusSummary(
         : 'Optional: set an external RBX Bridge server URL',
     },
     {
-      id: 'external_sessions',
-      label: 'External Session Sync',
-      available: Boolean(config.serverUrl && config.sessionsPath),
-      detail:
-        config.serverUrl && config.sessionsPath
-          ? `Syncs from ${config.sessionsPath}`
-          : 'Optional: configure a sessions endpoint path',
-    },
-    {
       id: 'lua_loader',
-      label: 'Roblox Lua Status Overlay',
+      label: 'Roblox Loadstring Overlay',
       available: true,
-      detail: 'Verified handshake GUI showing real connection state',
+      detail: 'One-line loadstring with verified CONNECTED status GUI',
     },
   ];
 
@@ -616,10 +850,12 @@ function buildStatusSummary(
     healthPath: config.healthPath,
     protocol: config.protocol,
     clientIdentifierMasked: maskClientId(config.clientIdentifier),
-    authenticated: meta.hasAuthToken || meta.hasClientToken,
+    authenticated: meta.hasAuthToken || meta.hasClientToken || Boolean(meta.hasMcpToken),
     hasAuthToken: meta.hasAuthToken,
     hasClientToken: meta.hasClientToken,
     clientTokenPreview: meta.clientTokenPreview,
+    hasMcpToken: Boolean(meta.hasMcpToken),
+    mcpTokenPreview: meta.mcpTokenPreview ?? null,
     capabilities,
     recentLogs: state.logs.slice(0, 6),
   };
@@ -633,20 +869,27 @@ function escapeLuaString(raw: string): string {
     .replace(/\n/g, '\\n');
 }
 
-export function buildRbxBridgeLuaLoader(origin: string, heartbeatSeconds = 25): string {
+export function buildRbxBridgeLuaLoader(
+  origin: string,
+  heartbeatSeconds = 25,
+  clientToken = 'YOUR_BRIDGE_TOKEN'
+): string {
   const safeOrigin = escapeLuaString(origin.replace(/\/+$/, ''));
+  const safeToken = escapeLuaString(clientToken);
   const interval = Math.max(10, Math.min(120, Math.round(heartbeatSeconds)));
-  return `-- Naero RBX Bridge Client Loader
--- Replace YOUR_BRIDGE_TOKEN with the token generated in Fortress -> Integrations -> Configuration.
+  return `-- Naero RBX Bridge + MCP Client Loader
+-- Loaded via loadstring(game:HttpGet("${safeOrigin}/api/rbx-bridge/loader.lua?key=YOUR_BRIDGE_TOKEN"))()
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local CoreGui = game:GetService("CoreGui")
 
 local BRIDGE_URL = "${safeOrigin}"
-local BRIDGE_TOKEN = "YOUR_BRIDGE_TOKEN"
+local BRIDGE_TOKEN = "${safeToken}"
 local HEARTBEAT_INTERVAL = ${interval}
+local POLL_INTERVAL = 2
 
 local requestFn = request or http_request or (syn and syn.request) or (fluxus and fluxus.request)
 if not requestFn then
@@ -666,8 +909,8 @@ gui.ResetOnSpawn = false
 gui.Parent = parentGui
 
 local card = Instance.new("Frame")
-card.Size = UDim2.new(0, 268, 0, 74)
-card.Position = UDim2.new(1, -284, 1, -90)
+card.Size = UDim2.new(0, 272, 0, 74)
+card.Position = UDim2.new(1, -288, 1, -90)
 card.BackgroundColor3 = Color3.fromRGB(15, 16, 22)
 card.BorderSizePixel = 0
 card.Parent = gui
@@ -754,13 +997,78 @@ local function postJson(endpoint, payload)
     return { statusCode = res.StatusCode or 0, data = decodedOk and data or nil }
 end
 
-closeBtn.MouseButton1Click:Connect(function()
+local function shutdown()
+    if not active then return end
     active = false
     if sessionId then
         postJson("/api/rbx-bridge/disconnect", { sessionId = sessionId })
     end
     gui:Destroy()
-end)
+end
+
+closeBtn.MouseButton1Click:Connect(shutdown)
+
+local function handleCommand(cmd)
+    local action = cmd.action
+    local args = type(cmd.args) == "table" and cmd.args or {}
+
+    if action == "ping" then
+        return true, { pong = true, time = os.time(), placeId = game.PlaceId }
+    elseif action == "get_player_info" then
+        local char = localPlayer and localPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local pos = root and root.Position
+        return true, {
+            username = localPlayer and localPlayer.Name or nil,
+            displayName = localPlayer and localPlayer.DisplayName or nil,
+            userId = localPlayer and localPlayer.UserId or nil,
+            team = localPlayer and localPlayer.Team and localPlayer.Team.Name or nil,
+            health = hum and hum.Health or nil,
+            maxHealth = hum and hum.MaxHealth or nil,
+            position = pos and { x = pos.X, y = pos.Y, z = pos.Z } or nil,
+            placeId = game.PlaceId,
+            jobId = game.JobId,
+        }
+    elseif action == "get_workspace_summary" then
+        local names = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            table.insert(names, p.Name)
+        end
+        return true, {
+            gameName = tostring(game.Name),
+            placeId = game.PlaceId,
+            playerCount = #names,
+            players = names,
+            workspaceChildren = #workspace:GetChildren(),
+        }
+    elseif action == "notify" then
+        local nTitle = tostring(args.title or "Naero RBX Bridge")
+        local nText = tostring(args.text or "Notification from MCP")
+        local dur = tonumber(args.duration) or 4
+        local ok = pcall(function()
+            StarterGui:SetCore("SendNotification", { Title = nTitle, Text = nText, Duration = dur })
+        end)
+        return ok, { notified = ok }
+    elseif action == "set_overlay_text" then
+        local txt = tostring(args.text or "RBX BRIDGE CONNECTED")
+        statusLabel.Text = txt:sub(1, 40)
+        return true, { text = statusLabel.Text }
+    elseif action == "execute_lua" then
+        local code = tostring(args.code or "")
+        if #code == 0 then return false, "No Lua code provided" end
+        local fn, compileErr = (loadstring or load)(code)
+        if not fn then return false, tostring(compileErr) end
+        local runOk, runRes = pcall(fn)
+        if not runOk then return false, tostring(runRes) end
+        return true, { output = tostring(runRes) }
+    elseif action == "disconnect" then
+        task.delay(0.25, shutdown)
+        return true, { disconnecting = true }
+    end
+
+    return false, "Unsupported action: " .. tostring(action)
+end
 
 local handshake = postJson("/api/rbx-bridge/handshake", {
     username = localPlayer and localPlayer.Name or nil,
@@ -778,38 +1086,63 @@ sessionId = handshake.data.sessionId
 setVisualState("RBX BRIDGE CONNECTED", Color3.fromRGB(34, 197, 94))
 
 task.spawn(function()
+    local elapsed = 0
     while active and sessionId do
-        TweenService:Create(dot, TweenInfo.new(0.7), { BackgroundTransparency = 0.45 }):Play()
-        task.wait(0.7)
-        TweenService:Create(dot, TweenInfo.new(0.7), { BackgroundTransparency = 0 }):Play()
-        task.wait(math.max(1, HEARTBEAT_INTERVAL - 0.7))
+        TweenService:Create(dot, TweenInfo.new(0.6), { BackgroundTransparency = 0.45 }):Play()
+        task.wait(0.6)
+        TweenService:Create(dot, TweenInfo.new(0.6), { BackgroundTransparency = 0 }):Play()
+        task.wait(math.max(0.4, POLL_INTERVAL - 0.6))
         if not active then break end
-        local hb = postJson("/api/rbx-bridge/heartbeat", { sessionId = sessionId })
-        if hb and hb.statusCode == 200 and hb.data and hb.data.connected == true then
-            setVisualState("RBX BRIDGE CONNECTED", Color3.fromRGB(34, 197, 94))
-        else
-            setVisualState("HEARTBEAT LOST", Color3.fromRGB(217, 119, 6))
+
+        local poll = postJson("/api/rbx-bridge/poll", { sessionId = sessionId })
+        if poll and poll.statusCode == 200 and poll.data and type(poll.data.commands) == "table" then
+            for _, cmd in ipairs(poll.data.commands) do
+                local ok, out = handleCommand(cmd)
+                postJson("/api/rbx-bridge/result", {
+                    sessionId = sessionId,
+                    commandId = cmd.id,
+                    ok = ok,
+                    result = ok and out or nil,
+                    error = (not ok) and tostring(out) or nil,
+                })
+            end
+        end
+
+        elapsed = elapsed + POLL_INTERVAL
+        if elapsed >= HEARTBEAT_INTERVAL then
+            elapsed = 0
+            local hb = postJson("/api/rbx-bridge/heartbeat", { sessionId = sessionId })
+            if hb and hb.statusCode == 200 and hb.data and hb.data.connected == true then
+                setVisualState("RBX BRIDGE CONNECTED", Color3.fromRGB(34, 197, 94))
+            else
+                setVisualState("HEARTBEAT LOST", Color3.fromRGB(217, 119, 6))
+            end
         end
     end
 end)`;
 }
 
-async function verifyClientBridgeToken(req: Request): Promise<boolean> {
-  const storedHash = await fortressStore
-    .getUnsealedIntegrationSecret(INTEGRATION_KEY, CLIENT_TOKEN_HASH_NAME)
-    .catch(() => null);
-  if (!storedHash) return false;
+function extractClientBridgeToken(req: Request, allowQueryKey = false): string {
   const authHeader = String(req.headers.authorization || '').trim();
   const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
   const headerKey = String(req.headers['x-bridge-key'] || '').trim();
-  const provided = bearer || headerKey;
-  if (!provided || provided.length < 16) return false;
-  return safeEqualHex(sha256Hex(provided), storedHash);
+  const queryKey = allowQueryKey && typeof req.query.key === 'string' ? req.query.key.trim() : '';
+  return bearer || headerKey || queryKey;
+}
+
+async function verifyClientBridgeToken(req: Request, allowQueryKey = false): Promise<string | null> {
+  const storedHash = await fortressStore
+    .getUnsealedIntegrationSecret(INTEGRATION_KEY, CLIENT_TOKEN_HASH_NAME)
+    .catch(() => null);
+  if (!storedHash) return null;
+  const provided = extractClientBridgeToken(req, allowQueryKey);
+  if (!provided || provided.length < 16) return null;
+  return safeEqualHex(sha256Hex(provided), storedHash) ? provided : null;
 }
 
 const bridgeClientLimiter = createRateLimiter({
   windowMs: 60_000,
-  max: 60,
+  max: 120,
   keyPrefix: 'rbx-bridge-client',
 });
 
@@ -976,6 +1309,113 @@ export function createPublicRbxBridgeRouter(): Router {
     }
   });
 
+  router.get('/rbx-bridge/loader.lua', bridgeClientLimiter, async (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    try {
+      const verifiedToken = await verifyClientBridgeToken(req, true);
+      if (!verifiedToken) {
+        res
+          .status(401)
+          .send('-- Naero RBX Bridge: invalid or missing bridge token\nwarn("[Naero RBX Bridge] Invalid or missing bridge token.")\nreturn nil\n');
+        return;
+      }
+      const config = await loadConfig();
+      const origin = getAuthBaseUrl(req).replace(/\/+$/, '');
+      const heartbeatSeconds = Math.max(15, Math.min(60, Math.floor(config.heartbeatTimeoutSeconds / 3)));
+      res.status(200).send(buildRbxBridgeLuaLoader(origin, heartbeatSeconds, verifiedToken));
+    } catch {
+      res.status(500).send('-- Naero RBX Bridge loader unavailable\nreturn nil\n');
+    }
+  });
+
+  router.post('/rbx-bridge/poll', bridgeClientLimiter, async (req: Request, res: Response) => {
+    try {
+      const authorized = await verifyClientBridgeToken(req);
+      if (!authorized) {
+        res.status(401).json({ ok: false, error: 'Invalid bridge client token.' });
+        return;
+      }
+      pruneExpiredCommands();
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const sessionId = sanitizeText(body.sessionId, 80);
+      if (!sessionId) {
+        res.status(400).json({ ok: false, error: 'sessionId is required.' });
+        return;
+      }
+      const state = await loadState();
+      const session = state.sessions.find((s) => s.id === sessionId);
+      if (!session || session.status === 'disconnected') {
+        res.status(404).json({ ok: false, error: 'Session is not active.' });
+        return;
+      }
+      session.lastHeartbeatAt = new Date().toISOString();
+      session.status = 'connected';
+      state.lastHeartbeatAt = session.lastHeartbeatAt;
+      state.lastCommunicationAt = session.lastHeartbeatAt;
+
+      const commands: Array<{ id: string; action: RbxBridgeCommandAction; args: Record<string, unknown> }> = [];
+      for (const cmd of commandStore.values()) {
+        if (cmd.sessionId === sessionId && cmd.status === 'queued') {
+          cmd.status = 'dispatched';
+          cmd.dispatchedAt = new Date().toISOString();
+          commands.push({ id: cmd.id, action: cmd.action, args: cmd.args });
+          if (commands.length >= 10) break;
+        }
+      }
+      res.json({ ok: true, commands });
+    } catch {
+      res.status(500).json({ ok: false, error: 'Poll failed.' });
+    }
+  });
+
+  router.post('/rbx-bridge/result', bridgeClientLimiter, async (req: Request, res: Response) => {
+    try {
+      const authorized = await verifyClientBridgeToken(req);
+      if (!authorized) {
+        res.status(401).json({ ok: false, error: 'Invalid bridge client token.' });
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const commandId = sanitizeText(body.commandId, 80);
+      const sessionId = sanitizeText(body.sessionId, 80);
+      if (!commandId || !sessionId) {
+        res.status(400).json({ ok: false, error: 'commandId and sessionId are required.' });
+        return;
+      }
+      const cmd = commandStore.get(commandId);
+      if (!cmd || cmd.sessionId !== sessionId) {
+        res.status(404).json({ ok: false, error: 'Command not found.' });
+        return;
+      }
+      const ok = body.ok === true;
+      cmd.status = ok ? 'completed' : 'failed';
+      cmd.completedAt = new Date().toISOString();
+      cmd.result = ok ? (body.result ?? null) : null;
+      cmd.error = ok ? null : (sanitizeText(body.error, 400) || 'Command failed on client.');
+      notifyCommandWaiters(cmd);
+
+      const state = await loadState();
+      if (ok) state.successfulRequests += 1;
+      else state.failedRequests += 1;
+      state.lastCommunicationAt = cmd.completedAt;
+      appendLog(state, {
+        eventType: ok ? 'request_completed' : 'request_failed',
+        level: ok ? 'success' : 'error',
+        status: ok ? 'completed' : 'failed',
+        description: `Command "${cmd.action}" ${ok ? 'completed' : `failed: ${cmd.error}`}.`,
+        sessionId,
+      });
+      await persistState(state, false);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ ok: false, error: 'Result submission failed.' });
+    }
+  });
+
   return router;
 }
 
@@ -984,16 +1424,20 @@ export function registerRbxBridgeAdminRoutes(
   adminMutationLimiter: ReturnType<typeof createRateLimiter>
 ): void {
   const getMeta = async () => {
-    const [authTok, clientHash, clientPreview] = await Promise.all([
+    const [authTok, clientHash, clientPreview, mcpHash, mcpPreview] = await Promise.all([
       fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, AUTH_TOKEN_SECRET_NAME).catch(() => null),
       fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, CLIENT_TOKEN_HASH_NAME).catch(() => null),
       fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, CLIENT_TOKEN_PREVIEW_NAME).catch(() => null),
+      fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, MCP_TOKEN_HASH_NAME).catch(() => null),
+      fortressStore.getUnsealedIntegrationSecret(INTEGRATION_KEY, MCP_TOKEN_PREVIEW_NAME).catch(() => null),
     ]);
     return {
       hasAuthToken: Boolean(authTok),
       authTokenPreview: authTok ? maskTokenPreview(authTok) : null,
       hasClientToken: Boolean(clientHash),
       clientTokenPreview: clientPreview || null,
+      hasMcpToken: Boolean(mcpHash),
+      mcpTokenPreview: mcpPreview || null,
     };
   };
 
@@ -1113,17 +1557,23 @@ export function registerRbxBridgeAdminRoutes(
     }
   });
 
-  router.get('/rbx-bridge/config', async (_req: AuthenticatedRequest, res: Response) => {
+  router.get('/rbx-bridge/config', async (req: AuthenticatedRequest, res: Response) => {
     try {
       const [config, meta] = await Promise.all([loadConfig(), getMeta()]);
+      const origin = getAuthBaseUrl(req).replace(/\/+$/, '');
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         config,
+        mcpUrl: `${origin}/api/mcp`,
+        loaderUrl: `${origin}/api/rbx-bridge/loader.lua`,
+        loadstring: `loadstring(game:HttpGet("${origin}/api/rbx-bridge/loader.lua?key=YOUR_BRIDGE_TOKEN"))()`,
         credentials: {
           hasAuthToken: meta.hasAuthToken,
           authTokenPreview: meta.authTokenPreview,
           hasClientToken: meta.hasClientToken,
           clientTokenPreview: meta.clientTokenPreview,
+          hasMcpToken: meta.hasMcpToken,
+          mcpTokenPreview: meta.mcpTokenPreview,
         },
       });
     } catch {
@@ -1194,6 +1644,8 @@ export function registerRbxBridgeAdminRoutes(
             authTokenPreview: meta.authTokenPreview,
             hasClientToken: meta.hasClientToken,
             clientTokenPreview: meta.clientTokenPreview,
+            hasMcpToken: meta.hasMcpToken,
+            mcpTokenPreview: meta.mcpTokenPreview,
           },
         });
       } catch (err) {
@@ -1251,15 +1703,69 @@ export function registerRbxBridgeAdminRoutes(
     }
   );
 
+  router.post(
+    '/rbx-bridge/mcp-token/rotate',
+    adminMutationLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const plainToken = `nmcp_${crypto.randomBytes(24).toString('base64url')}`;
+        const preview = maskTokenPreview(plainToken);
+        await Promise.all([
+          fortressStore.upsertIntegrationSecret({
+            integration: INTEGRATION_KEY,
+            keyName: MCP_TOKEN_HASH_NAME,
+            label: 'RBX Bridge MCP Token Hash',
+            category: 'credential',
+            valuePlain: sha256Hex(plainToken),
+            isSecret: true,
+            updatedByAdminId: req.currentUser!.id,
+          }),
+          fortressStore.upsertIntegrationSecret({
+            integration: INTEGRATION_KEY,
+            keyName: MCP_TOKEN_PREVIEW_NAME,
+            label: 'RBX Bridge MCP Token Preview',
+            category: 'credential',
+            valuePlain: preview,
+            isSecret: false,
+            updatedByAdminId: req.currentUser!.id,
+          }),
+        ]);
+        const state = await loadState();
+        appendLog(state, {
+          eventType: 'token_rotated',
+          level: 'info',
+          status: 'rotated',
+          description: `MCP server bearer token rotated by ${req.currentUser?.displayUsername || 'Admin'}.`,
+        });
+        await persistState(state, true);
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({
+          ok: true,
+          token: plainToken,
+          preview,
+        });
+      } catch (err) {
+        console.error('RBX Bridge MCP token rotate error:', err);
+        res.status(500).json({ error: 'Unable to generate MCP token.' });
+      }
+    }
+  );
+
   router.get('/rbx-bridge/loader', async (req: AuthenticatedRequest, res: Response) => {
     try {
       const config = await loadConfig();
       const origin = getAuthBaseUrl(req).replace(/\/+$/, '');
       const heartbeatSeconds = Math.max(15, Math.min(60, Math.floor(config.heartbeatTimeoutSeconds / 3)));
+      const loaderUrl = `${origin}/api/rbx-bridge/loader.lua`;
       res.json({
         origin,
+        mcpUrl: `${origin}/api/mcp`,
+        loaderUrl,
+        loadstring: `loadstring(game:HttpGet("${loaderUrl}?key=YOUR_BRIDGE_TOKEN"))()`,
         endpoints: {
           handshake: `${origin}/api/rbx-bridge/handshake`,
+          poll: `${origin}/api/rbx-bridge/poll`,
+          result: `${origin}/api/rbx-bridge/result`,
           heartbeat: `${origin}/api/rbx-bridge/heartbeat`,
           disconnect: `${origin}/api/rbx-bridge/disconnect`,
         },

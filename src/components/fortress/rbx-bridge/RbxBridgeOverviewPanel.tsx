@@ -40,8 +40,13 @@ interface RbxBridgeOverviewPanelProps {
 
 interface LoaderResponse {
   origin: string;
+  mcpUrl?: string;
+  loaderUrl?: string;
+  loadstring?: string;
   endpoints: {
     handshake: string;
+    poll?: string;
+    result?: string;
     heartbeat: string;
     disconnect: string;
   };
@@ -54,6 +59,8 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [copiedLoader, setCopiedLoader] = useState(false);
+  const [copiedLoadstring, setCopiedLoadstring] = useState(false);
+  const [copiedMcpUrl, setCopiedMcpUrl] = useState(false);
   const [previewDismissed, setPreviewDismissed] = useState(false);
   const [autoRefreshCfg, setAutoRefreshCfg] = useState<{ enabled: boolean; intervalSec: number }>({
     enabled: false,
@@ -154,10 +161,34 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
     try {
       await navigator.clipboard.writeText(loader.lua);
       setCopiedLoader(true);
-      toast({ type: 'copied', title: 'Loader copied', description: 'Replace YOUR_BRIDGE_TOKEN before running.' });
+      toast({ type: 'copied', title: 'Full Lua source copied', description: 'Replace YOUR_BRIDGE_TOKEN before running.' });
       window.setTimeout(() => setCopiedLoader(false), 1800);
     } catch {
       toast({ type: 'error', title: 'Copy failed', description: 'Select and copy the snippet manually.' });
+    }
+  };
+
+  const handleCopyLoadstring = async () => {
+    if (!loader?.loadstring) return;
+    try {
+      await navigator.clipboard.writeText(loader.loadstring);
+      setCopiedLoadstring(true);
+      toast({ type: 'copied', title: 'Loadstring copied', description: 'Replace YOUR_BRIDGE_TOKEN with your client token.' });
+      window.setTimeout(() => setCopiedLoadstring(false), 1800);
+    } catch {
+      toast({ type: 'error', title: 'Copy failed', description: 'Select and copy the loadstring manually.' });
+    }
+  };
+
+  const handleCopyMcpUrl = async () => {
+    if (!loader?.mcpUrl) return;
+    try {
+      await navigator.clipboard.writeText(loader.mcpUrl);
+      setCopiedMcpUrl(true);
+      toast({ type: 'copied', title: 'MCP URL copied', description: 'Use Bearer auth with your MCP token.' });
+      window.setTimeout(() => setCopiedMcpUrl(false), 1800);
+    } catch {
+      toast({ type: 'error', title: 'Copy failed', description: 'Select and copy the URL manually.' });
     }
   };
 
@@ -480,22 +511,64 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
           <div>
             <h3 className="text-base font-semibold text-[#F2F1ED] flex items-center gap-2">
               <Terminal className="w-4 h-4 text-[#A3ABB8]" />
-              <span>Roblox Loader Integration</span>
+              <span>Roblox Loadstring &amp; MCP Server</span>
             </h3>
             <p className="mt-0.5 text-xs text-[#747A87]">
-              Uses Naero&rsquo;s verified handshake, heartbeat, and disconnect endpoints. The in-game overlay only reads CONNECTED after HTTP 200.
+              Paste the one-line loadstring into your executor. It connects to Naero, shows CONNECTED only after HTTP 200, and listens for MCP commands.
             </p>
           </div>
           <Button
-            variant="secondary"
+            variant="primary"
             size="sm"
-            onClick={() => void handleCopyLoader()}
-            disabled={!loader?.lua}
+            onClick={() => void handleCopyLoadstring()}
+            disabled={!loader?.loadstring}
             className="whitespace-nowrap"
           >
-            {copiedLoader ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedLoader ? 'Copied' : 'Copy loader'}</span>
+            {copiedLoadstring ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedLoadstring ? 'Copied' : 'Copy loadstring'}</span>
           </Button>
+        </div>
+
+        {/* One-line loadstring + MCP endpoint */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className={cn(BRIDGE_SURFACE_CLASS, 'p-4 space-y-2.5')}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#F2F1ED]">Executor loadstring</span>
+              <button
+                type="button"
+                onClick={() => void handleCopyLoadstring()}
+                className="text-xs text-[#A3ABB8] hover:text-[#F2F1ED] flex items-center gap-1 cursor-pointer"
+              >
+                {copiedLoadstring ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedLoadstring ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+            <pre className="rounded-lg border border-[#41474C]/60 bg-[#0A0B0F] px-3 py-2.5 text-xs font-mono text-emerald-200 overflow-x-auto naero-ui-scroll">
+              <code>{loader?.loadstring || '-- Loading loadstring...'}</code>
+            </pre>
+          </div>
+
+          <div className={cn(BRIDGE_SURFACE_CLASS, 'p-4 space-y-2.5')}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#F2F1ED]">MCP server URL</span>
+              <button
+                type="button"
+                onClick={() => void handleCopyMcpUrl()}
+                className="text-xs text-[#A3ABB8] hover:text-[#F2F1ED] flex items-center gap-1 cursor-pointer"
+              >
+                {copiedMcpUrl ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedMcpUrl ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+            <pre className="rounded-lg border border-[#41474C]/60 bg-[#0A0B0F] px-3 py-2.5 text-xs font-mono text-[#F2F1ED] overflow-x-auto naero-ui-scroll">
+              <code>{loader?.mcpUrl || 'https://.../api/mcp'}</code>
+            </pre>
+            <p className="text-[11px] text-[#747A87]">
+              {current?.hasMcpToken
+                ? `MCP token active (${current.mcpTokenPreview || 'configured'}). Authenticate with Authorization: Bearer <token>.`
+                : 'Generate an MCP token in Configuration to connect ChatGPT, Claude, or Cursor.'}
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
@@ -504,11 +577,17 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#41474C]/40 bg-[#212224]/50">
                 <span className="flex items-center gap-2 text-xs font-mono text-[#A3ABB8]">
                   <Code2 className="w-3.5 h-3.5" />
-                  <span>rbx-bridge-loader.luau</span>
+                  <span>served by /api/rbx-bridge/loader.lua</span>
                 </span>
-                <span className="text-[11px] font-mono text-[#747A87]">
-                  {current?.hasClientToken ? 'Token active' : 'Generate token in Config'}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLoader()}
+                  disabled={!loader?.lua}
+                  className="text-xs text-[#A3ABB8] hover:text-[#F2F1ED] flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedLoader ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedLoader ? 'Copied source' : 'Copy source'}</span>
+                </button>
               </div>
               <pre className="p-4 text-xs leading-relaxed font-mono text-[#E2E6ED] overflow-x-auto max-h-[340px] naero-ui-scroll">
                 <code>{loader?.lua || '-- Loading bridge loader snippet...'}</code>
