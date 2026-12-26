@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: naero-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: APP_URL
+        value: https://naero.cyou
+      - key: EMAIL_FROM
+        value: noreply@naero.cyou
+      - key: FORTRESS_ADMIN_EMAIL
+        value: naeroscripts@gmail.com
+      - key: GOOGLE_CLIENT_ID
+        value: 747932809877-pa11l7tfdjtvsj38mcgs93mt3duu2ckr.apps.googleusercontent.com
+      - key: SUPABASE_URL
+        value: https://bwzqshlvgvbmyhoawquh.supabase.co
+      - key: TURNSTILE_SITE_KEY
+        value: 0x4AAAAAAG7AVQtxojPVuTaC
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: FORTRESS_ENCRYPTION_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: FORTRESS_ADMIN_PASSCODE
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      - key: SUPPORT_INBOX_EMAIL
+        sync: false
