@@ -25,6 +25,8 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  PlugZap,
+  Radio,
   RefreshCw,
   ScrollText,
   Search,
@@ -33,6 +35,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Terminal,
   UserPlus,
@@ -78,6 +81,7 @@ import {
   FortressVerificationMonitorPanel,
 } from './FortressVerificationPanel';
 import { FortressProviderConfigPanel } from './FortressProviderConfigPanel';
+import { FortressRbxBridgePanel } from './rbx-bridge/FortressRbxBridge';
 
 interface FortressStatusResponse {
   authenticated: boolean;
@@ -97,7 +101,7 @@ interface FortressConsoleProps {
   onRefreshSession: () => Promise<void>;
 }
 
-type NavGroup = 'Telemetry' | 'Licensing' | 'Access Flow' | 'Runtime & Audit';
+type NavGroup = 'Telemetry' | 'Licensing' | 'Access Flow' | 'Integrations' | 'Runtime & Audit';
 
 const SIDEBAR_ITEMS: Array<{
   id: FortressSection;
@@ -118,6 +122,10 @@ const SIDEBAR_ITEMS: Array<{
   { id: 'lootlabs', label: 'LootLabs', group: 'Access Flow', icon: Link2, iconUrl: '/assets/providers/lootlabs.png' },
   { id: 'linkvertise', label: 'Linkvertise', group: 'Access Flow', icon: Link2, iconUrl: '/assets/providers/linkvertise.png' },
   { id: 'workink', label: 'Work.ink', group: 'Access Flow', icon: Link2, iconUrl: '/assets/providers/workink.png' },
+  { id: 'rbx-bridge', label: 'RBX Bridge', group: 'Integrations', icon: PlugZap },
+  { id: 'rbx-bridge-sessions', label: 'Sessions', group: 'Integrations', icon: Radio },
+  { id: 'rbx-bridge-logs', label: 'Activity Logs', group: 'Integrations', icon: ScrollText },
+  { id: 'rbx-bridge-config', label: 'Configuration', group: 'Integrations', icon: SlidersHorizontal },
   { id: 'loader', label: 'Loader Overview', group: 'Runtime & Audit', icon: Terminal },
   { id: 'loader-editor', label: 'Loader Editor', group: 'Runtime & Audit', icon: Code2 },
   { id: 'game-loaders', label: 'Game & Tool Loaders', group: 'Runtime & Audit', icon: FolderTree },
@@ -137,7 +145,7 @@ const SIDEBAR_ITEMS: Array<{
   { id: 'logs', label: 'Activity Logs', group: 'Runtime & Audit', icon: ScrollText },
 ];
 
-const NAV_GROUPS: NavGroup[] = ['Telemetry', 'Licensing', 'Access Flow', 'Runtime & Audit'];
+const NAV_GROUPS: NavGroup[] = ['Telemetry', 'Licensing', 'Access Flow', 'Integrations', 'Runtime & Audit'];
 
 export function FortressConsole({
   user,
@@ -549,6 +557,14 @@ export function FortressConsole({
         return <FortressSettingsPanel onNavigateSection={(target) => onSelectSection(target)} />;
       case 'logs':
         return <FortressLogsPanel />;
+      case 'rbx-bridge':
+        return <FortressRbxBridgePanel mode="overview" onNavigateSection={onSelectSection} />;
+      case 'rbx-bridge-sessions':
+        return <FortressRbxBridgePanel mode="sessions" onNavigateSection={onSelectSection} />;
+      case 'rbx-bridge-logs':
+        return <FortressRbxBridgePanel mode="logs" onNavigateSection={onSelectSection} />;
+      case 'rbx-bridge-config':
+        return <FortressRbxBridgePanel mode="config" onNavigateSection={onSelectSection} />;
     }
   };
 

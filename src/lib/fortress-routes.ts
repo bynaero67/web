@@ -151,6 +151,7 @@ import {
   syncLoaderVersionToSupabase,
   testSupabaseConnection,
 } from './supabase-loader-sync.ts';
+import { registerRbxBridgeAdminRoutes } from './rbx-bridge.ts';
 
 export const VERIFICATION_SESSION_COOKIE = 'naero_verif_session';
 const GUEST_COOKIE = 'naero_guest_id';
@@ -7534,6 +7535,8 @@ export function createFortressAdminRouter(): Router {
       }
     }
   );
+
+  registerRbxBridgeAdminRoutes(router, adminMutationLimiter);
 
   return router;
 }

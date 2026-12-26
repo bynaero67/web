@@ -37,6 +37,10 @@ const FORTRESS_SUBSECTION_MAP: Record<string, FortressSection> = {
   '/telegram-bot': 'telegram-bot',
   '/notifications': 'notifications',
   '/component-lab': 'component-lab',
+  '/rbx-bridge': 'rbx-bridge',
+  '/rbx-bridge/sessions': 'rbx-bridge-sessions',
+  '/rbx-bridge/logs': 'rbx-bridge-logs',
+  '/rbx-bridge/config': 'rbx-bridge-config',
 };
 
 const FORTRESS_SECTION_TO_PATH: Record<FortressSection, string> = {
@@ -69,6 +73,10 @@ const FORTRESS_SECTION_TO_PATH: Record<FortressSection, string> = {
   'telegram-bot': '/fortress/telegram-bot',
   notifications: '/fortress/notifications',
   'component-lab': '/fortress/component-lab',
+  'rbx-bridge': '/fortress/rbx-bridge',
+  'rbx-bridge-sessions': '/fortress/rbx-bridge/sessions',
+  'rbx-bridge-logs': '/fortress/rbx-bridge/logs',
+  'rbx-bridge-config': '/fortress/rbx-bridge/config',
 };
 
 export function resolveAuthModeFromPath(pathname: string): 'login' | 'register' {

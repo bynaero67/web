@@ -47,7 +47,11 @@ export type FortressSection =
   | 'invite'
   | 'telegram-bot'
   | 'notifications'
-  | 'component-lab';
+  | 'component-lab'
+  | 'rbx-bridge'
+  | 'rbx-bridge-sessions'
+  | 'rbx-bridge-logs'
+  | 'rbx-bridge-config';
 
 export type AuthViewMode =
   | 'login'
