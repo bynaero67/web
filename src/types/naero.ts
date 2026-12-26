@@ -49,6 +49,7 @@ export type FortressSection =
   | 'notifications'
   | 'component-lab'
   | 'rbx-bridge'
+  | 'rbx-bridge-editor'
   | 'rbx-bridge-sessions'
   | 'rbx-bridge-logs'
   | 'rbx-bridge-config';

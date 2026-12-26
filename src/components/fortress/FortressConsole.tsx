@@ -123,6 +123,7 @@ const SIDEBAR_ITEMS: Array<{
   { id: 'linkvertise', label: 'Linkvertise', group: 'Access Flow', icon: Link2, iconUrl: '/assets/providers/linkvertise.png' },
   { id: 'workink', label: 'Work.ink', group: 'Access Flow', icon: Link2, iconUrl: '/assets/providers/workink.png' },
   { id: 'rbx-bridge', label: 'RBX Bridge', group: 'Integrations', icon: PlugZap },
+  { id: 'rbx-bridge-editor', label: 'Roblox Editor', group: 'Integrations', icon: Code2 },
   { id: 'rbx-bridge-sessions', label: 'Sessions', group: 'Integrations', icon: Radio },
   { id: 'rbx-bridge-logs', label: 'Activity Logs', group: 'Integrations', icon: ScrollText },
   { id: 'rbx-bridge-config', label: 'Configuration', group: 'Integrations', icon: SlidersHorizontal },
@@ -559,6 +560,8 @@ export function FortressConsole({
         return <FortressLogsPanel />;
       case 'rbx-bridge':
         return <FortressRbxBridgePanel mode="overview" onNavigateSection={onSelectSection} />;
+      case 'rbx-bridge-editor':
+        return <FortressRbxBridgePanel mode="editor" onNavigateSection={onSelectSection} />;
       case 'rbx-bridge-sessions':
         return <FortressRbxBridgePanel mode="sessions" onNavigateSection={onSelectSection} />;
       case 'rbx-bridge-logs':

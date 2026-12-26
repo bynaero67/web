@@ -282,6 +282,28 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
               <p className="mt-1.5 text-sm sm:text-base text-[#A3ABB8] leading-relaxed">
                 {current?.subtitle || 'Configure your bridge server URL or generate a client token to connect Roblox.'}
               </p>
+              {current?.activeSession && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-mono text-[#A3ABB8]">
+                  <span>
+                    Executor:{' '}
+                    <span className="text-[#F2F1ED]">
+                      {current.activeSession.executorName || 'Unknown'}
+                    </span>
+                  </span>
+                  <span>
+                    Game:{' '}
+                    <span className="text-[#F2F1ED]">
+                      {current.activeSession.gameName || `Place ${current.activeSession.placeId ?? '—'}`}
+                    </span>
+                  </span>
+                  {current.activeSession.robloxUsername && (
+                    <span>
+                      User:{' '}
+                      <span className="text-[#F2F1ED]">{current.activeSession.robloxUsername}</span>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

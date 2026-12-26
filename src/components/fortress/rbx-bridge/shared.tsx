@@ -73,6 +73,15 @@ export interface RbxBridgeStatusDto {
   clientTokenPreview: string | null;
   hasMcpToken?: boolean;
   mcpTokenPreview?: string | null;
+  activeSession?: {
+    id: string;
+    robloxUsername: string | null;
+    robloxUserId: number | null;
+    gameName: string | null;
+    placeId: number | null;
+    executorName: string | null;
+    lastHeartbeatAt: string;
+  } | null;
   capabilities: RbxBridgeCapability[];
   recentLogs: RbxBridgeActivityLog[];
 }

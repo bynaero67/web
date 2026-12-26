@@ -105,6 +105,7 @@ export type RbxBridgeCommandAction =
   | 'ping'
   | 'get_player_info'
   | 'get_workspace_summary'
+  | 'explore_game'
   | 'notify'
   | 'set_overlay_text'
   | 'execute_lua'
@@ -755,6 +756,7 @@ function buildStatusSummary(
   }
 ) {
   const sessions = refreshSessionLiveness(state, config.heartbeatTimeoutSeconds);
+  const activeSessionRecord = sessions.find((s) => s.status === 'connected') ?? null;
   const activeSessions = sessions.filter((s) => s.status === 'connected').length;
   const externalHealthy = Boolean(config.serverUrl && state.lastExternalHealthy === true);
   const nativeConnected = activeSessions > 0;
@@ -856,6 +858,17 @@ function buildStatusSummary(
     clientTokenPreview: meta.clientTokenPreview,
     hasMcpToken: Boolean(meta.hasMcpToken),
     mcpTokenPreview: meta.mcpTokenPreview ?? null,
+    activeSession: activeSessionRecord
+      ? {
+          id: activeSessionRecord.id,
+          robloxUsername: activeSessionRecord.robloxUsername,
+          robloxUserId: activeSessionRecord.robloxUserId,
+          gameName: activeSessionRecord.gameName,
+          placeId: activeSessionRecord.placeId,
+          executorName: activeSessionRecord.executorName,
+          lastHeartbeatAt: activeSessionRecord.lastHeartbeatAt,
+        }
+      : null,
     capabilities,
     recentLogs: state.logs.slice(0, 6),
   };
@@ -1062,6 +1075,67 @@ local function handleCommand(cmd)
         local runOk, runRes = pcall(fn)
         if not runOk then return false, tostring(runRes) end
         return true, { output = tostring(runRes) }
+    elseif action == "explore_game" then
+        local maxDepth = math.max(1, math.min(4, tonumber(args.maxDepth) or 3))
+        local maxNodes = math.max(40, math.min(260, tonumber(args.maxNodes) or 180))
+        local nodeCount = 0
+        local remotes = {}
+        local tools = {}
+        local function scan(inst, depth)
+            if nodeCount >= maxNodes then return nil end
+            nodeCount = nodeCount + 1
+            local cls = inst.ClassName
+            local node = { name = inst.Name, class = cls }
+            if (cls == "RemoteEvent" or cls == "RemoteFunction" or cls == "BindableEvent" or cls == "UnreliableRemoteEvent") and #remotes < 60 then
+                table.insert(remotes, { name = inst.Name, class = cls, path = inst:GetFullName() })
+            elseif cls == "Tool" and #tools < 40 then
+                table.insert(tools, { name = inst.Name, path = inst:GetFullName() })
+            end
+            if depth < maxDepth and nodeCount < maxNodes then
+                local kids = {}
+                local okKids, children = pcall(function() return inst:GetChildren() end)
+                if okKids then
+                    for i, ch in ipairs(children) do
+                        if nodeCount >= maxNodes or i > 18 then break end
+                        local sub = scan(ch, depth + 1)
+                        if sub then table.insert(kids, sub) end
+                    end
+                end
+                if #kids > 0 then node.children = kids end
+            end
+            return node
+        end
+        local serviceNames = { "Workspace", "ReplicatedStorage", "StarterGui", "StarterPack", "Players", "Teams", "Lighting", "StarterPlayer" }
+        local services = {}
+        for _, svcName in ipairs(serviceNames) do
+            local okSvc, svc = pcall(function() return game:GetService(svcName) end)
+            if okSvc and svc then
+                services[svcName] = scan(svc, 0)
+            end
+        end
+        local teamsList = {}
+        pcall(function()
+            for _, t in ipairs(game:GetService("Teams"):GetChildren()) do
+                table.insert(teamsList, t.Name)
+            end
+        end)
+        local resolvedName = tostring(game.Name)
+        pcall(function()
+            local info = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+            if info and info.Name then resolvedName = tostring(info.Name) end
+        end)
+        return true, {
+            gameName = resolvedName,
+            placeId = game.PlaceId,
+            jobId = game.JobId,
+            executor = (type(identifyexecutor) == "function" and identifyexecutor()) or (type(getexecutorname) == "function" and getexecutorname()) or "Unknown",
+            playerCount = #Players:GetPlayers(),
+            nodeCount = nodeCount,
+            remotes = remotes,
+            tools = tools,
+            teams = teamsList,
+            services = services,
+        }
     elseif action == "disconnect" then
         task.delay(0.25, shutdown)
         return true, { disconnecting = true }
@@ -1070,11 +1144,31 @@ local function handleCommand(cmd)
     return false, "Unsupported action: " .. tostring(action)
 end
 
+local detectedExecutor = "Unknown"
+pcall(function()
+    if type(identifyexecutor) == "function" then
+        local name = identifyexecutor()
+        if type(name) == "string" and #name > 0 then detectedExecutor = name end
+    elseif type(getexecutorname) == "function" then
+        local name = getexecutorname()
+        if type(name) == "string" and #name > 0 then detectedExecutor = name end
+    end
+end)
+
+local detectedGameName = tostring(game.Name)
+pcall(function()
+    local info = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+    if info and type(info.Name) == "string" and #info.Name > 0 then
+        detectedGameName = info.Name
+    end
+end)
+
 local handshake = postJson("/api/rbx-bridge/handshake", {
     username = localPlayer and localPlayer.Name or nil,
     userId = localPlayer and localPlayer.UserId or nil,
     placeId = game.PlaceId,
-    gameName = tostring(game.Name),
+    gameName = detectedGameName,
+    executor = detectedExecutor,
 })
 
 if not handshake or handshake.statusCode ~= 200 or not handshake.data or handshake.data.connected ~= true then
