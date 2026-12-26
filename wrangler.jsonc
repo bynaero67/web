@@ -14,5 +14,11 @@
       "/healthz",
       "/raw/*"
     ]
+  },
+  "exports": {
+    "NaeroApiContainer": {
+      "type": "durable-object",
+      "state": "deleted"
+    }
   }
 }
