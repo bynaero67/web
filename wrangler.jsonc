@@ -20,5 +20,13 @@
       "type": "durable-object",
       "state": "deleted"
     }
+  },
+  "vars": {
+    "APP_URL": "https://naero.cyou",
+    "EMAIL_FROM": "noreply@naero.cyou",
+    "FORTRESS_ADMIN_EMAIL": "naeroscripts@gmail.com",
+    "GOOGLE_CLIENT_ID": "747932809877-pa11l7tfdjtvsj38mcgs93mt3duu2ckr.apps.googleusercontent.com",
+    "SUPABASE_URL": "https://bwzqshlvgvbmyhoawquh.supabase.co",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG7AVQtxojPVuTaC"
   }
 }
