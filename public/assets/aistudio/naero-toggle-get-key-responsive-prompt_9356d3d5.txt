@@ -1,0 +1,313 @@
+NAERO — TOGGLE SYSTEM, GET KEY EXPERIENCE & RESPONSIVE OPTIMIZATION
+
+Act as a senior frontend engineer and UI/UX designer. Implement the following three improvements across the existing NAERO website.
+
+IMPORTANT: This is a targeted feature upgrade. Do not redesign the entire website or add unrelated features.
+
+==================================================
+1. FIVE DIFFERENT TOGGLE STYLES
+==================================================
+
+Create five visually distinct toggle switch designs.
+
+All five must use the existing NAERO color palette:
+- #08090B — Deep black
+- #0D0E10 — Dark background
+- #141518 — Charcoal
+- #1B1D21 — Graphite
+- #24262B — Dark surface
+- #383B42 — Borders
+- #F2F1ED — Off-white
+- #D8D8D5 — Light gray
+- #92949A — Muted gray
+- #666A73 — Secondary gray
+- #B51F32 — Crimson accent
+- #801C2B — Deep crimson
+
+Create these five toggle styles:
+
+STYLE 1 — MINIMAL
+- Thin, clean toggle track.
+- Small circular thumb.
+- Minimal visual effects.
+- Smooth movement.
+- Premium monochrome appearance.
+
+STYLE 2 — GLASS
+- Subtle translucent surface.
+- Layered lighting.
+- Soft reflections.
+- Smooth thumb movement.
+- Controlled glass-like appearance.
+
+STYLE 3 — NEON CRIMSON
+- Dark graphite track.
+- Crimson active state.
+- Subtle crimson glow.
+- Smooth animated activation.
+- Keep the glow restrained.
+
+STYLE 4 — MECHANICAL
+- Technical, industrial appearance.
+- Defined track and thumb.
+- Precise movement.
+- Subtle mechanical interaction feedback.
+- Premium hardware-inspired design.
+
+STYLE 5 — MAGNETIC
+- Smooth, fluid thumb movement.
+- Subtle magnetic attraction effect.
+- Animated thumb scaling.
+- Refined hover feedback.
+- Premium interactive appearance.
+
+Every style must support ON/OFF, hover, pressed, disabled, keyboard, touch, accessibility, and reduced-motion states.
+
+==================================================
+2. FORTRESS — GLOBAL TOGGLE STYLE SELECTOR
+==================================================
+
+Inside the existing Fortress admin panel, add a dedicated setting called "Toggle Appearance".
+
+Display five visual previews, one for each toggle style.
+
+Each preview must:
+- Show the actual toggle design.
+- Include its style name.
+- Have a clear selected state.
+- Allow the administrator to preview and select it.
+
+When an administrator selects a style:
+- Apply it to all existing toggles across the entire NAERO website.
+- Update toggles in the dashboard, settings, profile, modals, and other existing pages.
+- Apply the selected style consistently to future toggle components.
+- Preserve each toggle's existing functionality and state.
+
+GLOBAL PERSISTENCE
+- The selected style must persist after refresh, logout/login, and new website deployments.
+- Store the selected style using the existing appropriate settings architecture.
+- Do not use temporary frontend state as the only storage mechanism.
+- Only authorized Fortress administrators may change this setting.
+- Apply changes without requiring a manual rebuild or redeployment.
+
+IMPORTANT:
+- This setting changes toggle appearance only.
+- It must not change the behavior or values of existing toggles.
+- Do not modify buttons.
+- Do not create five separate copies of every settings component.
+- Use one reusable toggle component with five selectable visual variants.
+
+==================================================
+3. REDESIGN THE GET KEY EXPERIENCE
+==================================================
+
+Reorganize the existing Get Key interface so users choose the key duration first, then choose the provider.
+
+STEP 1 — CHOOSE KEY DURATION
+
+Display the existing available key durations as selectable options.
+
+Examples, only if currently supported:
+- 1 Day
+- 3 Days
+- 7 Days
+- 30 Days
+
+Use the actual durations supported by the current backend.
+
+When the user clicks a duration:
+- Clearly highlight the selected duration.
+- Display the available providers underneath.
+- Smoothly reveal the provider selection area.
+- Keep the selected duration visible.
+- Do not immediately redirect the user.
+
+STEP 2 — CHOOSE PROVIDER
+
+After selecting a duration, display only providers that actually support that duration.
+
+Each provider should have:
+- Its name.
+- Its existing icon or logo, if available.
+- A clean selection option.
+- A clear selected state.
+- A subtle hover animation.
+
+The user must explicitly choose a provider after selecting the duration.
+
+Intended flow:
+1. User opens Get Key.
+2. User selects a key duration.
+3. Available providers appear underneath.
+4. User selects their preferred provider.
+5. The existing key-generation or checkpoint process begins.
+
+Do not automatically select a provider unless the existing system requires it.
+
+Preserve actual provider availability and key-generation rules. Do not show providers unavailable for the selected duration.
+
+==================================================
+4. FIX PROVIDER CHECKPOINT LINK LABELS
+==================================================
+
+Fix the issue where provider links display incorrect LootLabs labels or destinations.
+
+When a user is completing a checkpoint belonging to a provider other than LootLabs, do not generate or display a fresh LootLabs link.
+
+Instead, display the correct action label:
+
+"Open (Provider Name)"
+
+Examples:
+- Open LootLabs
+- Open Linkvertise
+- Open Work.ink
+
+Use the actual provider name associated with the current checkpoint.
+
+Requirements:
+- Detect the checkpoint's real provider.
+- Use the correct provider-specific destination.
+- Display the correct provider name.
+- Do not substitute a LootLabs URL for another provider.
+- Do not generate unnecessary fresh links.
+- Do not redirect users to the wrong provider.
+- Preserve existing checkpoint progression.
+- Preserve provider-specific validation.
+- Preserve key-generation behavior.
+
+The displayed label and destination must always match the actual checkpoint provider.
+
+Do not hardcode provider names or URLs where they can be retrieved from existing provider configuration.
+
+==================================================
+5. RESPONSIVE DESIGN — FIX RESOLUTION ERRORS
+==================================================
+
+Audit the existing website for responsive layout problems.
+
+Fix:
+- Horizontal overflow.
+- Elements extending beyond the viewport.
+- Broken dropdown positioning.
+- Incorrect modal sizing.
+- Clipped text.
+- Overlapping controls.
+- Misaligned settings panels.
+- Incorrect spacing.
+- Oversized components.
+- Broken navigation layouts.
+- Images exceeding their containers.
+- Fixed-width elements that do not adapt.
+- Get Key layout problems.
+- Fortress layout problems.
+
+Test these viewport widths:
+- 320px
+- 360px
+- 375px
+- 390px
+- 414px
+- 480px
+- 768px
+- 1024px
+- 1280px
+- 1440px
+- 1920px
+
+Requirements:
+- Desktop layouts must remain polished.
+- Tablet layouts must adapt naturally.
+- Mobile layouts must fit the available width.
+- No unnecessary horizontal scrolling.
+- No clipped content.
+- No overlapping elements.
+- Dropdowns must remain within the viewport.
+- Modals must fit smaller screens.
+- Touch targets must remain usable.
+- Text must remain readable.
+
+Do not simply scale down the desktop layout. Properly adapt component spacing, alignment, and sizing for each screen.
+
+==================================================
+6. STRICT FUNCTIONALITY PRESERVATION
+==================================================
+
+Before implementation, inspect the existing project structure and identify:
+- Existing toggle components.
+- Fortress settings architecture.
+- Existing persistence mechanism.
+- Get Key page and components.
+- Supported key durations.
+- Available providers.
+- Provider checkpoint generation logic.
+- Provider-specific URL handling.
+- Existing responsive styling.
+
+Preserve:
+- Backend logic.
+- Database schemas.
+- Existing APIs.
+- Authentication.
+- Better Auth.
+- Discord OAuth.
+- User sessions.
+- Key validation.
+- Key generation.
+- Provider integrations.
+- Checkpoint progression.
+- Existing user data.
+- Existing permissions.
+- Existing navigation.
+- Existing button behavior.
+
+Do not replace working backend functionality with mock implementations.
+
+Do not remove existing providers or key durations.
+
+Do not break existing users' settings or active checkpoints.
+
+==================================================
+7. FINAL TESTING
+==================================================
+
+TOGGLE SYSTEM
+- All five styles render correctly.
+- Fortress selection works.
+- Selected style persists after refresh.
+- Selected style applies across the whole website.
+- Existing toggle behavior remains unchanged.
+
+GET KEY
+- Duration selection works.
+- Providers appear underneath the selected duration.
+- Only supported providers appear.
+- Provider selection starts the correct process.
+
+PROVIDER CHECKPOINTS
+- Correct provider names are displayed.
+- Correct provider destinations are used.
+- No incorrect fresh LootLabs links appear.
+- Existing checkpoint progression works.
+
+RESPONSIVE DESIGN
+- Test all listed screen widths.
+- Check mobile, tablet, and desktop.
+- Fix overflow and alignment problems.
+- Verify dropdowns and modals fit the viewport.
+
+==================================================
+FINAL INSTRUCTION
+==================================================
+
+I want five beautiful toggle styles that I can manage directly from Fortress and apply globally across NAERO.
+
+I want the Get Key experience to follow a clear duration-first, provider-second selection flow.
+
+I want provider checkpoint links to display the correct provider name and open the correct provider instead of incorrectly generating LootLabs links.
+
+I also want all resolution and responsive layout issues fixed.
+
+Keep the existing NAERO design identity, backend, APIs, and functionality intact.
+
+Do not redesign unrelated parts of the website. Do not add unnecessary content or features.

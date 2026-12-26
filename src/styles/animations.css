@@ -1,0 +1,673 @@
+/* ==========================================================================
+   NAERO CUSTOM DESIGN SYSTEM — ANIMATIONS
+   ========================================================================== */
+
+@keyframes naero-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes naero-fade-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes naero-fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes naero-modal-scale {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes naero-drawer-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes naero-drawer-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes naero-tooltip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes naero-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.naero-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(33, 34, 36, 0.9) 0%,
+    rgba(54, 56, 63, 0.65) 50%,
+    rgba(33, 34, 36, 0.9) 100%
+  );
+  background-size: 200% 100%;
+  animation: naero-shimmer 1.6s var(--naero-ease-out) infinite;
+}
+
+.naero-interactive-card {
+  transition:
+    transform var(--naero-duration-normal) var(--naero-ease-out),
+    border-color var(--naero-duration-normal) var(--naero-ease-out),
+    background-color var(--naero-duration-normal) var(--naero-ease-out),
+    box-shadow var(--naero-duration-normal) var(--naero-ease-out);
+}
+.naero-interactive-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--naero-border-hover);
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.85);
+}
+.naero-interactive-card:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.naero-link {
+  position: relative;
+  transition: color var(--naero-duration-fast) var(--naero-ease-out),
+    filter var(--naero-duration-fast) var(--naero-ease-out);
+}
+.naero-link:hover {
+  filter: brightness(1.12);
+}
+
+.naero-press {
+  transition: transform var(--naero-duration-micro) var(--naero-ease-press);
+}
+.naero-press:active {
+  transform: scale(0.97);
+}
+
+/* V3 Subtle Click Ripple (auto-cleaned in JS, clipped inside host) */
+@keyframes naero-ripple-expand {
+  0% {
+    opacity: 0.32;
+    transform: translate(-50%, -50%) scale(0);
+  }
+  70% {
+    opacity: 0.14;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.naero-ripple-span {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(245, 245, 247, 0.36) 0%, rgba(163, 171, 184, 0.14) 55%, transparent 72%);
+  transform: translate(-50%, -50%) scale(0);
+  animation: naero-ripple-expand 520ms var(--naero-ease-enter) forwards;
+  will-change: transform, opacity;
+}
+
+.naero-ripple-dark {
+  background: radial-gradient(circle, rgba(15, 16, 22, 0.24) 0%, rgba(15, 16, 22, 0.08) 55%, transparent 72%);
+}
+
+/* V3 Icon micro-movement helper */
+.naero-icon-shift {
+  transition: transform var(--naero-duration-btn) var(--naero-ease-out);
+}
+.group:hover .naero-icon-shift-right {
+  transform: translateX(2px);
+}
+.group:hover .naero-icon-shift-up-right {
+  transform: translate(1.5px, -1.5px);
+}
+
+/* V3 Custom subtle scrollbar inside drawers/dropdowns/tables */
+.naero-ui-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(77, 80, 88, 0.55) transparent;
+}
+.naero-ui-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.naero-ui-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.naero-ui-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(77, 80, 88, 0.5);
+  border-radius: 9999px;
+}
+.naero-ui-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(116, 122, 135, 0.72);
+}
+
+/* V3 Crisp focus ring utility */
+.naero-ui-focus:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(15, 16, 22, 0.95), 0 0 0 4px rgba(163, 171, 184, 0.42);
+}
+
+/* V3 Row highlight transition */
+.naero-table-row {
+  transition: background-color var(--naero-duration-micro) var(--naero-ease-out);
+}
+.naero-table-row:hover {
+  background-color: rgba(44, 47, 53, 0.48);
+}
+
+.naero-anim-spin {
+  animation: naero-spin 0.8s linear infinite;
+}
+
+.naero-anim-dropdown {
+  animation: naero-fade-slide-down var(--naero-duration-dropdown) var(--naero-ease-out) both;
+}
+
+.naero-anim-tooltip {
+  animation: naero-tooltip-in 130ms var(--naero-ease-out) both;
+}
+
+.naero-anim-modal {
+  animation: naero-modal-scale var(--naero-duration-modal) var(--naero-ease-out) both;
+}
+
+.naero-anim-drawer-right {
+  animation: naero-drawer-right var(--naero-duration-nav) var(--naero-ease-out) both;
+}
+
+.naero-anim-drawer-left {
+  animation: naero-drawer-left var(--naero-duration-nav) var(--naero-ease-out) both;
+}
+
+@keyframes naero-frame-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes naero-frame-spin-ccw {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes naero-frame-rgb {
+  0% {
+    filter: hue-rotate(0deg);
+  }
+  100% {
+    filter: hue-rotate(360deg);
+  }
+}
+
+@keyframes naero-frame-pulse {
+  0%,
+  100% {
+    opacity: 0.68;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes naero-frame-scan {
+  0% {
+    transform: translateY(-105%);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(105%);
+    opacity: 0;
+  }
+}
+
+@keyframes naero-frame-flicker {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  25% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.68;
+  }
+  65% {
+    opacity: 0.96;
+  }
+  82% {
+    opacity: 0.76;
+  }
+}
+
+@keyframes naero-lights-a {
+  0%,
+  48% {
+    opacity: 1;
+    filter: brightness(1.3);
+  }
+  52%,
+  100% {
+    opacity: 0.35;
+    filter: brightness(0.75);
+  }
+}
+
+@keyframes naero-lights-b {
+  0%,
+  48% {
+    opacity: 0.35;
+    filter: brightness(0.75);
+  }
+  52%,
+  100% {
+    opacity: 1;
+    filter: brightness(1.3);
+  }
+}
+
+@keyframes naero-snow-fall {
+  0% {
+    transform: translate3d(0, -14px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(var(--naero-snow-drift, 12px), var(--naero-snow-end, 110px), 0) rotate(180deg);
+    opacity: 0;
+  }
+}
+
+@keyframes naero-pixel-step {
+  0%,
+  49% {
+    filter: brightness(1);
+  }
+  50%,
+  100% {
+    filter: brightness(1.18);
+  }
+}
+
+.naero-frame-spin {
+  animation: naero-frame-spin var(--naero-frame-duration, 4s) linear infinite;
+}
+
+.naero-frame-spin-ccw {
+  animation: naero-frame-spin-ccw var(--naero-frame-duration, 4s) linear infinite;
+}
+
+.naero-frame-rgb {
+  animation: naero-frame-rgb var(--naero-frame-duration, 4s) linear infinite;
+}
+
+.naero-frame-pulse {
+  animation: naero-frame-pulse var(--naero-frame-duration, 2.6s) ease-in-out infinite;
+}
+
+.naero-frame-scan {
+  animation: naero-frame-scan var(--naero-frame-duration, 2.6s) linear infinite;
+}
+
+.naero-frame-flicker {
+  animation: naero-frame-flicker var(--naero-frame-duration, 1.8s) ease-in-out infinite;
+}
+
+.naero-lights-a {
+  animation: naero-lights-a var(--naero-frame-duration, 1.6s) ease-in-out infinite;
+}
+
+.naero-lights-b {
+  animation: naero-lights-b var(--naero-frame-duration, 1.6s) ease-in-out infinite;
+}
+
+.naero-snow-flake {
+  animation: naero-snow-fall var(--naero-snow-dur, 4s) linear infinite;
+}
+
+.naero-pixel-step {
+  animation: naero-pixel-step var(--naero-frame-duration, 1.4s) steps(2, end) infinite;
+}
+
+.naero-pixel-render {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.naero-pixel-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.22) 0px,
+    rgba(0, 0, 0, 0.22) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+@keyframes naero-nitro-gradient {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.naero-nitro-gradient-text {
+  background-size: 220% 220%;
+  animation: naero-nitro-gradient 5s ease-in-out infinite;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ==========================================================================
+   V4 BUTTON HOVER, SHINE SWEEP, BORDER REVEAL & SURFACE POLISH
+   ========================================================================== */
+
+.naero-shine-btn,
+.naero-shine-btn-dark {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.naero-shine-btn::after,
+.naero-shine-btn-dark::after {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  z-index: 1;
+  transform: translateX(-115%) rotate(18deg);
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+  opacity: 0;
+}
+
+.naero-shine-btn::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0) 32%,
+    rgba(255, 255, 255, 0.52) 50%,
+    rgba(255, 255, 255, 0) 68%,
+    transparent 100%
+  );
+}
+
+.naero-shine-btn-dark::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(245, 245, 247, 0) 32%,
+    rgba(245, 245, 247, 0.14) 50%,
+    rgba(245, 245, 247, 0) 68%,
+    transparent 100%
+  );
+}
+
+.naero-shine-btn:hover::after,
+.naero-shine-btn-dark:hover::after {
+  transform: translateX(115%) rotate(18deg);
+  opacity: 1;
+}
+
+.naero-shine-btn:disabled::after,
+.naero-shine-btn-dark:disabled::after {
+  display: none;
+}
+
+/* Subtle top specular border reveal for interactive dark surfaces */
+.naero-border-reveal {
+  position: relative;
+  transition:
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.naero-border-reveal::before {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(245, 245, 247, 0.18) 50%,
+    transparent 100%
+  );
+  opacity: 0.4;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), left 260ms cubic-bezier(0.22, 1, 0.36, 1), right 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.naero-border-reveal:hover::before {
+  left: 6%;
+  right: 6%;
+  opacity: 0.9;
+}
+
+/* Subtle atmospheric float for hero depth layers */
+@keyframes naero-ambient-breathe {
+  0%,
+  100% {
+    opacity: 0.32;
+    transform: translateY(-50%) scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: translateY(-51%) scale(1.02);
+  }
+}
+
+.naero-ambient-breathe {
+  animation: naero-ambient-breathe 12s ease-in-out infinite;
+}
+
+/* Refined interactive table & list row transition */
+.naero-row-hover {
+  transition:
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.naero-row-hover:hover {
+  background-color: rgba(44, 47, 53, 0.34);
+}
+
+/* Blueprint dot canvas for Component Lab preview frame */
+.naero-lab-canvas {
+  background-image: radial-gradient(rgba(163, 171, 184, 0.085) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* ==========================================================================
+   V5 BESPOKE NAERO TOPBAR — POINTER SPOTLIGHT & LOGO LIGHT SWEEP
+   ========================================================================== */
+
+.naero-topbar-chassis {
+  position: relative;
+  --nav-mx: 50%;
+  --nav-spot-opacity: 0;
+}
+
+.naero-topbar-chassis::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    420px circle at var(--nav-mx) 100%,
+    rgba(163, 171, 184, 0.095),
+    rgba(95, 102, 117, 0.03) 42%,
+    transparent 74%
+  );
+  opacity: var(--nav-spot-opacity);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.naero-topbar-chassis::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: radial-gradient(
+    280px circle at var(--nav-mx) 50%,
+    rgba(245, 245, 247, 0.52),
+    rgba(163, 171, 184, 0.16) 45%,
+    rgba(44, 47, 53, 0) 80%
+  );
+  opacity: var(--nav-spot-opacity);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+
+.naero-logo-sweep {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.naero-logo-sweep::after {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(245, 245, 247, 0) 32%,
+    rgba(245, 245, 247, 0.38) 50%,
+    rgba(245, 245, 247, 0) 68%,
+    transparent 100%
+  );
+  transform: translateX(-120%) rotate(22deg);
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  opacity: 0;
+}
+
+.group:hover .naero-logo-sweep::after {
+  transform: translateX(120%) rotate(22deg);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .naero-ripple-span,
+  .naero-nitro-gradient-text,
+  .naero-ambient-breathe,
+  .naero-anim-spin,
+  .naero-anim-dropdown,
+  .naero-anim-tooltip,
+  .naero-anim-modal,
+  .naero-anim-drawer-right,
+  .naero-anim-drawer-left,
+  .naero-skeleton,
+  .naero-frame-spin,
+  .naero-frame-spin-ccw,
+  .naero-frame-rgb,
+  .naero-frame-pulse,
+  .naero-frame-scan,
+  .naero-frame-flicker,
+  .naero-lights-a,
+  .naero-lights-b,
+  .naero-snow-flake,
+  .naero-pixel-step {
+    animation: none !important;
+    animation-duration: 0.01ms !important;
+  }
+  .naero-ripple-span,
+  .naero-shine-btn::after,
+  .naero-shine-btn-dark::after,
+  .naero-topbar-chassis::before,
+  .naero-topbar-chassis::after,
+  .naero-logo-sweep::after {
+    display: none !important;
+  }
+  .naero-interactive-card,
+  .naero-border-reveal,
+  .naero-border-reveal::before,
+  .naero-row-hover,
+  .naero-press,
+  .naero-link,
+  .naero-icon-shift,
+  .naero-table-row {
+    transition-duration: 0.01ms !important;
+  }
+  .naero-interactive-card:hover,
+  .naero-interactive-card:active,
+  .naero-border-reveal:hover,
+  .naero-press:active,
+  .group:hover .naero-icon-shift-right,
+  .group:hover .naero-icon-shift-up-right {
+    transform: none !important;
+  }
+}

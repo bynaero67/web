@@ -1,0 +1,31 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+
+# Environment secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+naero-bot/.env
+naero-bot/.env.*
+naero-telegram-bot/.env
+naero-telegram-bot/.env.*
+
+# Runtime / fallback databases and state files
+.naero-preview-store.json
+.naero-data/
+naero-bot/data/
+naero-telegram-bot/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite*
+
+# Python virtual environments / cache
+.venv/
+__pycache__/
+*.pyc

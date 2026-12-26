@@ -1,0 +1,329 @@
+NAERO — PREMIUM FEEDBACK, LOADING & PAGE TRANSITION SYSTEM
+
+Act as a senior frontend engineer, UI/UX designer, and motion specialist. Your task is to implement three coordinated upgrades across the existing NAERO website:
+
+1. A premium notification/toast system.
+2. A premium loading and skeleton system.
+3. Smooth, fast page transitions.
+
+The result should feel cohesive, polished, responsive, and professionally engineered while preserving the existing website.
+
+==================================================
+1. STRICT SCOPE — DO NOT REDESIGN THE WEBSITE
+==================================================
+
+This is a targeted implementation task, NOT a full website redesign.
+
+ONLY work on:
+- Toast notifications and notification feedback.
+- Loading indicators.
+- Skeleton loading states.
+- Loading feedback for existing asynchronous actions.
+- Transitions between existing pages and routes.
+- Small visual elements directly required by these systems.
+
+DO NOT:
+- Redesign the homepage, dashboard, or Fortress.
+- Change existing page layouts or navigation structure.
+- Add new sections, cards, widgets, panels, or promotional content.
+- Add unnecessary headings, descriptions, or labels.
+- Fill empty spaces with decorative elements.
+- Add Copy Loader, Copy Script, or unrelated features.
+- Modify the design, shape, size, colors, or behavior of existing buttons.
+- Change existing routes or navigation destinations.
+- Invent new user-facing features beyond the three systems requested.
+
+Keep the website's current structure and content intact. Improve the feedback and transitions only.
+
+==================================================
+2. NAERO VISUAL IDENTITY
+==================================================
+
+Use the existing NAERO palette consistently:
+
+- #08090B — Deep black
+- #0D0E10 — Background
+- #141518 — Charcoal
+- #1B1D21 — Graphite
+- #24262B — Surface
+- #383B42 — Borders
+- #F2F1ED — Off-white
+- #D8D8D5 — Light gray
+- #92949A — Muted gray
+- #666A73 — Secondary gray
+- #B51F32 — Crimson accent
+- #801C2B — Deep crimson
+
+Design direction:
+- Premium dark software aesthetic.
+- Sharp, clean visual details.
+- Graphite surfaces and subtle depth.
+- Thin, restrained borders.
+- Off-white text and indicators.
+- Crimson used sparingly for important states.
+- Smooth, purposeful motion.
+- No excessive glow, neon, or visual clutter.
+
+All three systems must look like parts of one coherent NAERO design system.
+
+==================================================
+3. PREMIUM NOTIFICATION / TOAST SYSTEM
+==================================================
+
+Build a reusable notification system for feedback from existing website actions.
+
+Support these notification types:
+
+SUCCESS
+- Clear success indicator.
+- Subtle positive visual treatment.
+- Examples: settings saved, action completed, content copied.
+
+ERROR
+- Clearly distinguishable error state.
+- Restrained crimson accent.
+- Concise error message.
+- Do not hide or misrepresent actual errors.
+
+WARNING
+- Subtle warning treatment.
+- Clear warning indicator.
+- Used only when an actual warning needs to be communicated.
+
+INFO
+- Neutral graphite styling.
+- Used for useful informational feedback.
+
+COPIED
+- A compact confirmation for existing copy actions.
+- Example: "Copied to clipboard".
+- Do not add new copy actions or copy-related interface features.
+
+Visual design:
+- Compact floating toast surfaces.
+- Dark graphite background.
+- Thin border.
+- Refined icon or status indicator.
+- Clear message typography.
+- Subtle shadow and depth.
+- Small, smooth entrance and exit animations.
+- Use the NAERO palette.
+- Avoid oversized notification cards.
+
+Behavior:
+- Notifications should appear in a consistent position that does not cover important controls.
+- Automatically dismiss temporary notifications after an appropriate duration.
+- Allow users to dismiss notifications manually where appropriate.
+- Support multiple notifications without uncontrolled stacking.
+- Use a sensible queue or stacking limit.
+- Avoid duplicate notifications for the same event.
+- Ensure notifications do not block normal interaction.
+- Provide accessible announcements for assistive technology.
+- Respect reduced-motion preferences.
+
+Integration:
+- Connect notifications to existing success, error, warning, and copy events.
+- Use actual operation results.
+- Never show success before an operation has genuinely succeeded.
+- Do not invent fake notifications or replace useful error details with generic messages.
+
+==================================================
+4. PREMIUM LOADING SYSTEM
+==================================================
+
+Replace generic and inconsistent loading visuals with a unified NAERO loading system.
+
+Create reusable loading indicators with appropriate sizes and contexts.
+
+A. MINIMAL LOADER
+- Small geometric indicator.
+- Graphite and off-white appearance.
+- Smooth, restrained movement.
+- Suitable for compact inline operations.
+
+B. PREMIUM LOADER
+- Distinctive NAERO-inspired geometric animation.
+- Subtle crimson detail.
+- Smooth rotation, movement, or opacity transitions.
+- Suitable for longer operations where a larger indicator is appropriate.
+- Keep it elegant and lightweight.
+
+C. INLINE LOADER
+- Compact indicator for individual controls or content regions.
+- Must not cause layout shifts.
+- Must not block unrelated parts of the page.
+
+Use the smallest suitable loader for each situation. Do not show a full-screen loading overlay for a small operation.
+
+==================================================
+5. SKELETON LOADING SYSTEM
+==================================================
+
+Create reusable skeleton placeholders for existing content that genuinely takes time to load.
+
+Support existing content types where applicable:
+- Text and paragraph placeholders.
+- Image placeholders.
+- Profile information.
+- Existing script lists.
+- Existing dashboard data.
+- Existing settings content.
+
+Visual requirements:
+- Graphite placeholder surfaces.
+- Subtle shimmer or gradient movement.
+- Restrained animation speed.
+- Correct sizing and spacing.
+- Smooth transition from placeholder to real content.
+
+Critical rules:
+- Skeletons must match the actual content they replace.
+- Do not invent extra cards, rows, sections, or content.
+- Do not show skeletons when real content is already available.
+- Avoid flashing skeletons for very short loading operations.
+- Keep the layout stable while content loads.
+- Remove skeletons when loading finishes, including when an error occurs.
+- Show an appropriate existing error or empty state when content cannot load; do not leave permanent skeletons.
+
+==================================================
+6. SMOOTH PAGE TRANSITIONS
+==================================================
+
+Implement polished transitions between the website's existing routes and pages.
+
+Preferred motion:
+- Brief fade.
+- Very subtle vertical movement where appropriate.
+- Smooth opacity transitions.
+- Natural easing.
+- Consistent timing across the website.
+
+Requirements:
+- Navigation must still feel immediate.
+- Keep transitions short and lightweight.
+- Do not introduce long blank screens.
+- Avoid excessive zooming, sliding, or dramatic movement.
+- Prevent flashes of unstyled content.
+- Avoid showing a transition when it would make the interface feel slower.
+- Do not replay page-entry animations unnecessarily during ordinary component state updates.
+- Support direct URL navigation and browser back/forward navigation.
+- Preserve scroll behavior unless the existing router already defines otherwise.
+- Avoid transition conflicts when users navigate quickly between pages.
+
+Use the existing routing framework and its supported transition approach. Do not replace the routing system.
+
+==================================================
+7. CONTENT REVEAL AND LOADING FEEDBACK
+==================================================
+
+When existing asynchronous content becomes available:
+- Reveal it smoothly where useful.
+- Use restrained opacity transitions.
+- Avoid animating every text element individually.
+- Prevent layout shifts.
+- Do not replay reveal animations on every small state update.
+
+Integrate loading feedback with existing operations where appropriate, such as:
+- Loading account information.
+- Fetching existing scripts.
+- Loading dashboard data.
+- Saving settings.
+- Fetching profile information.
+- Existing authentication operations.
+
+Use contextual indicators rather than blocking the entire website.
+
+Do not modify button styling or redesign buttons. If an existing action already has a loading state, preserve its appearance and behavior unless a loading indicator can be added without changing the button itself.
+
+==================================================
+8. TECHNICAL REQUIREMENTS
+==================================================
+
+Before implementation:
+1. Inspect the project structure and framework.
+2. Identify the current routing solution.
+3. Identify existing notification and toast implementations.
+4. Identify existing loading and skeleton components.
+5. Identify asynchronous operations and their success/error states.
+6. Reuse existing dependencies and architecture wherever possible.
+
+Implementation rules:
+- Build reusable components and shared design tokens.
+- Avoid duplicate notification or loading systems.
+- Avoid unnecessary dependencies.
+- Keep animations performant.
+- Clean up timers, subscriptions, and event listeners.
+- Prevent memory leaks and stale notifications.
+- Handle errors and interrupted requests correctly.
+- Ensure responsive behavior on desktop, tablet, and mobile.
+- Support keyboard accessibility and screen readers.
+- Respect prefers-reduced-motion.
+
+Preserve all existing:
+- APIs and backend logic.
+- Database behavior and schemas.
+- Authentication and Better Auth.
+- Discord OAuth.
+- Sessions and permissions.
+- User data and script data.
+- Existing event handlers and callbacks.
+- Existing routes and navigation destinations.
+- Existing page content and layouts.
+
+Do not replace real data with mock data.
+
+==================================================
+9. FINAL TESTING
+==================================================
+
+After implementation, verify all three systems.
+
+NOTIFICATIONS
+1. Test success notifications.
+2. Test error notifications.
+3. Test warning and informational notifications.
+4. Test copied-content confirmations from existing copy actions.
+5. Test dismissal, timing, and multiple notifications.
+6. Confirm notifications reflect real operation results.
+
+LOADING
+1. Test short and long loading operations.
+2. Verify skeletons match the real content.
+3. Confirm short operations do not cause skeleton flashing.
+4. Confirm loaders disappear after success or failure.
+5. Confirm no content remains stuck in a loading state.
+6. Check that loading does not cause layout shifts.
+
+PAGE TRANSITIONS
+1. Navigate between existing pages.
+2. Test browser back and forward.
+3. Test direct URL loading.
+4. Navigate quickly between pages.
+5. Confirm transitions do not delay navigation.
+6. Check mobile and reduced-motion behavior.
+
+FINAL SCOPE CHECK
+- Confirm existing layouts remain unchanged.
+- Confirm no new sections or unnecessary content were added.
+- Confirm no Copy Loader or Copy Script elements were added.
+- Confirm existing buttons were not redesigned or modified.
+- Confirm backend and existing functionality still work.
+
+==================================================
+FINAL GOAL
+==================================================
+
+Make NAERO feel like a premium, professionally engineered software platform through three focused improvements:
+
+1. Beautiful, reliable toast notifications for real user feedback.
+2. Custom skeletons and subtle loading indicators that replace generic spinners.
+3. Smooth, fast transitions between existing pages.
+
+Keep everything else untouched.
+
+Do not redesign the website.
+Do not add unrelated content.
+Do not fill empty spaces.
+Do not modify buttons.
+
+Upgrade the feedback, loading, and navigation experience — nothing else.

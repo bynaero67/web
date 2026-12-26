@@ -1,0 +1,13 @@
+{
+  "byUserId": {},
+  "userIdByDiscordId": {},
+  "lastAuthProviderByUserId": {
+    "93165c3f-68ba-4d24-960b-6fdfaee06654": "email",
+    "c117c684-7806-47d5-8c98-11fc5fd27803": "email"
+  },
+  "lastAuthProviderBySessionHash": {
+    "de8eada7a577b0662b060b73e70fbb806afd148b70673ee65c72caedda2be17f": "email",
+    "9d2da0ae3c4beffffe9644f7177b0cbc5be516b955a05d34d47d6676d440b39e": "email",
+    "656ed1f62289c4433be5ef4da64f2e1b47071648931823df18087dcd4dcebbaa": "email"
+  }
+}

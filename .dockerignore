@@ -1,0 +1,37 @@
+node_modules/
+dist/
+build/
+coverage/
+.git/
+.aistudio/
+.vscode/
+.idea/
+.DS_Store
+*.log
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+naero-bot/.env
+naero-bot/.env.*
+naero-telegram-bot/.env
+naero-telegram-bot/.env.*
+
+# Local runtime state & databases
+.naero-preview-store.json
+.naero-data/
+naero-bot/data/
+naero-bot/backups/
+naero-telegram-bot/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite*
+
+# Python / temp files
+.venv/
+__pycache__/
+*.pyc
+tmp/

@@ -1,0 +1,234 @@
+NAERO — COMPLETE CONTROL COMPONENT REDESIGN
+
+Act as a senior frontend engineer and premium UI/UX designer. Your task is to completely redesign the existing toggles, sliders, dropdowns, select menus, checkboxes, and radio controls throughout NAERO.
+
+The objective is to make these components visually impressive, interactive, smooth, and professionally engineered WITHOUT redesigning the entire website.
+
+1. STRICT SCOPE — READ FIRST
+
+This is a targeted component redesign, NOT a website redesign.
+
+ONLY modify:
+- Toggle switches.
+- Sliders and range controls.
+- Dropdown menus.
+- Select components.
+- Checkboxes.
+- Radio buttons.
+- Their directly associated labels and small supporting elements.
+
+DO NOT:
+- Redesign the homepage.
+- Redesign the dashboard.
+- Redesign Fortress.
+- Change page layouts.
+- Add new sections.
+- Add new cards.
+- Add promotional content.
+- Add new text or descriptions.
+- Add unnecessary headings.
+- Fill empty spaces with decorative elements.
+- Add random widgets.
+- Add Copy Loader or Copy Script components.
+- Duplicate existing content.
+- Change navigation or page structure.
+- Modify buttons in any way.
+
+Keep the website exactly as it is structurally. Only upgrade the appearance and interactions of the existing controls.
+
+2. NAERO DESIGN LANGUAGE
+
+Use the existing NAERO palette:
+- #08090B — Deep black
+- #0D0E10 — Background
+- #141518 — Charcoal
+- #1B1D21 — Graphite
+- #24262B — Surface
+- #383B42 — Borders
+- #F2F1ED — Off-white
+- #D8D8D5 — Light gray
+- #92949A — Muted gray
+- #666A73 — Secondary gray
+- #B51F32 — Crimson accent
+- #801C2B — Deep crimson
+
+Visual direction:
+- Dark premium software aesthetic.
+- Sharp, precise visual details.
+- Clean graphite surfaces.
+- Subtle depth and lighting.
+- Thin borders.
+- Smooth animations.
+- Minimal crimson highlights.
+- No excessive glow or neon.
+
+3. TOGGLES
+
+Rebuild the existing toggle appearance.
+
+Include:
+- Custom graphite toggle track.
+- Smooth animated thumb movement.
+- Off-white active thumb.
+- Subtle crimson active details.
+- Soft internal shadows.
+- Smooth hover and pressed states.
+- Small scale animation when interacting.
+- Refined ON/OFF appearance.
+
+Make the toggle feel tactile and satisfying.
+
+4. SLIDERS
+
+Completely redesign existing sliders.
+
+Include:
+- Custom graphite track.
+- Animated progress fill.
+- Custom draggable thumb.
+- Smooth thumb movement.
+- Subtle hover glow.
+- Refined dragging animation.
+- Live value indicator where an existing value display is appropriate.
+- Clean minimum and maximum indicators.
+- Optional tick marks when useful.
+
+Maintain the original slider values, limits, and step sizes.
+
+5. DROPDOWNS
+
+Create premium custom dropdown menus.
+
+Closed state:
+- Dark graphite background.
+- Thin border.
+- Clean selected-value text.
+- Custom dropdown indicator.
+- Smooth hover and focus transitions.
+
+Open state:
+- Smooth expansion animation.
+- Refined floating menu.
+- Subtle shadow.
+- Animated indicator rotation.
+- Smooth option hover effects.
+- Animated selected indicator.
+- Proper scrolling for long lists.
+- Search functionality only when genuinely useful for existing large option lists.
+
+Dropdowns should feel polished and integrated into the existing interface.
+
+6. CHECKBOXES AND RADIO BUTTONS
+
+Checkboxes:
+- Custom sharp-edged design.
+- Animated checkmark.
+- Smooth checked-state transition.
+- Graphite background.
+- Off-white and subtle crimson details.
+
+Radio buttons:
+- Custom circular appearance.
+- Animated selection indicator.
+- Smooth state transitions.
+- Refined hover and focus effects.
+
+Keep both components compact and consistent with the existing interface.
+
+7. ANIMATION QUALITY
+
+Use carefully tuned animations:
+- Smooth easing.
+- Subtle scale effects.
+- Animated state transitions.
+- Smooth dropdown expansion.
+- Slider thumb feedback.
+- Toggle thumb movement.
+- Animated checkmarks.
+- Refined focus effects.
+
+Animations should feel premium, not childish.
+
+Avoid:
+- Excessive bouncing.
+- Flashing.
+- Large movements.
+- Constant animations.
+- Distracting particle effects.
+- Unnecessary visual noise.
+
+Respect reduced-motion preferences.
+
+8. COMPONENT PLACEMENT AND SPACING
+
+This section is extremely important.
+
+Do not change where components are located.
+
+Do not increase the size of existing settings panels unnecessarily.
+
+Do not add extra containers around every control.
+
+Do not introduce unnecessary cards or backgrounds.
+
+Keep existing spacing, alignment, hierarchy, and page composition.
+
+Improve only the control itself and its immediate interaction states.
+
+The redesigned components must fit naturally into their existing locations without making the interface crowded.
+
+9. FUNCTIONALITY PRESERVATION
+
+Before editing, inspect the existing codebase and identify the components being used.
+
+Preserve:
+- Existing state management.
+- Existing event handlers.
+- Existing callbacks.
+- Existing form behavior.
+- Existing values.
+- Existing dropdown options.
+- Existing slider limits.
+- Existing toggle functionality.
+- Existing validation.
+- Existing backend connections.
+- Existing API integrations.
+
+Do not replace functional components with decorative mockups.
+
+Do not break any existing settings or features.
+
+10. TECHNICAL IMPLEMENTATION
+
+- Reuse existing dependencies.
+- Prefer reusable component styling.
+- Maintain the existing framework and architecture.
+- Avoid unnecessary packages.
+- Avoid duplicating component implementations.
+- Keep animations performant.
+- Ensure desktop, tablet, and mobile compatibility.
+- Support keyboard navigation and accessibility.
+
+11. FINAL VERIFICATION
+
+After implementation:
+1. Check every redesigned toggle.
+2. Test every slider.
+3. Test dropdown opening, selection, and closing.
+4. Test checkboxes and radio buttons.
+5. Verify all original values and callbacks.
+6. Check mobile responsiveness.
+7. Confirm existing layouts remain unchanged.
+8. Confirm no buttons were modified.
+9. Confirm no new sections or unnecessary content were added.
+10. Fix any visual or functional inconsistencies.
+
+FINAL INSTRUCTION
+
+I want NAERO's existing toggles, sliders, dropdowns, checkboxes, and radio buttons to look completely redesigned with beautiful animations and premium interactions.
+
+I DO NOT want a website redesign.
+I DO NOT want additional content.
+I DO NOT want Copy Loader, Copy Script, promotional cards, random widgets, or unnecessary UI elements.
+
+Keep everything else untouched. Upgrade the controls, not the entire website.

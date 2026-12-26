@@ -1,0 +1,210 @@
+NAERO — ANTI-SCRAPE LOADER PAGE REDESIGN
+
+Act as a senior frontend engineer and premium motion designer. Redesign the visual appearance of the existing NAERO anti-scrape loader page into a futuristic, restricted-access security experience.
+
+The goal is to make the page feel like an advanced private software system.
+
+IMPORTANT: Only redesign the loader page. Do not redesign the rest of NAERO.
+
+==================================================
+1. VISUAL DIRECTION
+==================================================
+
+Create a dark industrial security aesthetic inspired by:
+- Futuristic security interfaces.
+- Restricted system terminals.
+- Technical blueprints.
+- Minimal cyberpunk interfaces.
+- Premium dark software dashboards.
+
+Use the official uploaded NAERO angular crimson logo.
+Do not use the old ZAP/lightning logo.
+Preserve the exact logo silhouette, proportions, and internal cutout.
+
+==================================================
+2. BACKGROUND DECORATIONS
+==================================================
+
+Add subtle visual elements:
+- Very faint technical grid across the background.
+- Thin geometric construction lines.
+- Small coordinate markings.
+- Minimal crimson accent lines.
+- Subtle floating particles.
+- Small technical symbols.
+- Restrained background gradients.
+
+Keep everything dark and atmospheric. Do not fill the entire page with decorations.
+
+==================================================
+3. FLOATING 3D NAERO LOGO
+==================================================
+
+Use the official NAERO logo as the main visual centerpiece.
+
+Create:
+- A dimensional 3D version of the exact logo.
+- Dark metallic graphite material.
+- Crimson edge lighting.
+- Subtle reflections.
+- Slow floating animation.
+- Gentle rotation.
+- Soft shadow beneath the logo.
+
+The logo should feel like a physical metallic object suspended in space.
+
+IMPORTANT: Do not distort or redesign the logo to achieve the 3D effect.
+
+==================================================
+4. SECURITY RADAR
+==================================================
+
+Add a subtle radar visualization behind or near the logo:
+- Circular radar rings.
+- Slow rotating scan sweep.
+- Small detection points.
+- Faint crimson outlines.
+- Smooth animation.
+
+Keep the radar understated so it does not compete with the loader content.
+
+==================================================
+5. SCANLINE EFFECT
+==================================================
+
+Add a thin crimson scanning line that moves smoothly across the main loader panel.
+
+Include:
+- Subtle light trail.
+- Smooth movement.
+- Controlled opacity.
+- No flashing.
+- No aggressive visual effects.
+
+==================================================
+6. TERMINAL DETAILS
+==================================================
+
+Add a small technical status area with concise status indicators.
+
+Examples:
+- SYSTEM STATUS: ACTIVE
+- CONNECTION: SECURE
+- REQUEST: PROCESSING
+- ENVIRONMENT: PROTECTED
+
+These must be clearly presented as decorative UI labels unless connected to actual system states.
+
+Do not invent security claims or pretend that checks have succeeded when they have not.
+
+Use tiny monospace typography and restrained spacing. Do not add large paragraphs or unnecessary descriptions.
+
+==================================================
+7. LOADING PROGRESS
+==================================================
+
+Redesign the existing loading indicator.
+
+Create:
+- A thin crimson progress line.
+- Smooth progress animation.
+- Small percentage indicator if real progress is available.
+- Subtle animated status indicator.
+- Clean graphite progress track.
+
+IMPORTANT:
+If actual progress is unavailable, use an honest indeterminate loading animation.
+
+Never display fake percentages or fake completion states.
+
+Preserve the existing loader behavior.
+
+==================================================
+8. MAIN LOADER PANEL
+==================================================
+
+Keep the existing loader content and functionality.
+
+Improve only its visual appearance:
+- Dark graphite surface.
+- Sharp square corners.
+- Thin border.
+- Subtle depth.
+- Refined spacing.
+- Premium typography.
+- Minimal crimson highlights.
+
+Do not add unnecessary cards or additional sections.
+
+==================================================
+9. MICRO-INTERACTIONS
+==================================================
+
+Add subtle interactions:
+- Gentle logo response to cursor movement.
+- Smooth hover effects on existing interactive elements.
+- Soft transitions between loading states.
+- Small animated status indicators.
+- Subtle depth and parallax.
+
+Keep the experience lightweight and responsive.
+
+==================================================
+10. RESPONSIVE DESIGN
+==================================================
+
+Ensure the loader works correctly on:
+- Mobile phones.
+- Tablets.
+- Laptops.
+- Desktop monitors.
+- Ultrawide displays.
+
+Prevent:
+- Horizontal overflow.
+- Clipped decorations.
+- Oversized logos.
+- Overlapping content.
+- Broken loader positioning.
+
+On mobile, simplify decorative effects to maintain performance.
+
+==================================================
+11. PERFORMANCE AND FUNCTIONALITY
+==================================================
+
+Before editing, inspect the existing loader implementation.
+
+Preserve:
+- Existing anti-scraping logic.
+- Security checks.
+- API requests.
+- Authentication.
+- Redirect behavior.
+- Loader functionality.
+- Existing backend integrations.
+- Existing error handling.
+- Existing route behavior.
+
+Do not bypass, weaken, remove, or replace any security checks.
+Do not replace real functionality with visual mockups.
+Optimize animations and respect reduced-motion preferences.
+
+==================================================
+FINAL RESULT
+==================================================
+
+Make the NAERO anti-scrape loader feel like entering a futuristic restricted-access system.
+
+The main visual identity should be:
+- Official crimson NAERO logo.
+- Dark graphite environment.
+- Subtle security radar.
+- Technical background grid.
+- Metallic 3D details.
+- Crimson scanning effects.
+- Premium loading animation.
+
+Keep the interface clean, mysterious, sharp, and professional.
+
+Do not modify any other page on the website. Do not add unnecessary content. Focus entirely on making the existing anti-scrape loader visually exceptional.

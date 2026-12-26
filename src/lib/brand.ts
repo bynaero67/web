@@ -1,0 +1,16 @@
+export const BRAND = {
+  name: 'Naero',
+  hubName: 'Naero Hub',
+  studioName: 'Naero',
+  domain: 'naero.cyou',
+  logoSrc: '/assets/aistudio/naero-logo-transparent_d60e3527.png?v=3',
+  headlineTop: 'Every game,',
+  headlineMuted: 'one clean loader',
+  sloganLine1: 'Precision Roblox scripts built for silent execution.',
+  sloganLine2: 'Copy once, drop your key, and play.',
+  endHeadlineTop: 'Free key, every game,',
+  endHeadlineBottom: 'one loader line.',
+  discordUrl: 'https://discord.gg/jkbX2qfgKS',
+  defaultLoaderUrl: 'https://naero.cyou/api/loader',
+  defaultLoadstring: 'loadstring(game:HttpGet("https://naero.cyou/api/loader"))()',
+} as const;

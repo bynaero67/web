@@ -1,0 +1,189 @@
+NAERO — CRIMSON ECLIPSE HOMEPAGE BACKGROUND + OFFICIAL LOGO UPDATE
+
+Act as a senior frontend engineer, visual designer, and motion designer. Upgrade the existing NAERO homepage with a cinematic CRIMSON ECLIPSE background direction.
+
+This is a focused homepage visual upgrade. Preserve the existing website structure, content, and functionality.
+
+==================================================
+1. DESIGN DIRECTION — CRIMSON ECLIPSE
+==================================================
+
+Create a premium, atmospheric homepage background inspired by a dark crimson eclipse.
+
+The visual should feel:
+- Cinematic and mysterious.
+- Minimal and premium.
+- Dark, industrial, and technical.
+- Dramatic without being distracting.
+- Distinctive to NAERO.
+
+Use the existing NAERO palette:
+- #08090B — Deep black
+- #0D0E10 — Dark background
+- #141518 — Charcoal
+- #1B1D21 — Graphite
+- #24262B — Dark surface
+- #383B42 — Borders
+- #F2F1ED — Off-white
+- #D8D8D5 — Light gray
+- #92949A — Muted gray
+- #666A73 — Secondary gray
+- #B51F32 — Crimson accent
+- #801C2B — Deep crimson
+
+Keep the overall page predominantly black. Use crimson as atmospheric lighting, not as a large solid background color.
+
+==================================================
+2. HERO BACKGROUND — THE ECLIPSE
+==================================================
+
+Create a large, dark crimson eclipse behind the homepage hero content.
+
+Visual details:
+- A large circular eclipse or partially obscured sphere.
+- Deep black center with a restrained crimson-red atmospheric rim.
+- Soft crimson light bleeding gently into the surrounding darkness.
+- Subtle volumetric haze around the eclipse.
+- Smooth dark gradients fading into the page background.
+- Very faint particles or dust, used sparingly.
+- Cinematic depth and controlled contrast.
+
+The eclipse should be visually impressive but must remain behind all text and interactive content.
+
+Do not use a bright red sun, cartoon planet, generic space wallpaper, starscape, or colorful galaxy. Keep it abstract, dark, and refined.
+
+==================================================
+3. SUBTLE MOTION AND INTERACTION
+==================================================
+
+Add restrained animation to the background:
+- Very slow atmospheric light movement.
+- Gentle eclipse glow variation.
+- Minimal drifting particles, if performance allows.
+- Subtle mouse-based parallax on desktop.
+- Smooth scroll-related movement only where it improves the experience.
+
+Motion must be slow and understated. Avoid aggressive zooming, fast movement, flashing, or distracting effects.
+
+On mobile and low-powered devices, simplify or disable expensive effects.
+
+Respect prefers-reduced-motion and provide a static, attractive background when reduced motion is enabled.
+
+==================================================
+4. REMOVE THE OLD 3D LOGO OBJECT AT THE BOTTOM
+==================================================
+
+Find the existing 3D logo-shaped object or decorative logo replacement currently displayed near the bottom of the homepage.
+
+Remove that old 3D object completely.
+
+Do not leave:
+- Its old geometry.
+- Its old model or mesh.
+- Its old placeholder.
+- Its old animation.
+- An empty reserved space where it used to be.
+
+Do not remove unrelated footer content, links, or sections.
+
+==================================================
+5. PUT THE OFFICIAL NEW NAERO LOGO THERE
+==================================================
+
+Replace the old bottom 3D logo object with my newly uploaded official NAERO angular logo.
+
+IMPORTANT:
+- Use the uploaded angular crimson NAERO logo as the exact source.
+- Do NOT use the previous ZAP/lightning logo.
+- Do NOT recreate, redraw, simplify, or reinterpret the symbol.
+- Preserve the exact silhouette, proportions, angles, and internal cutout.
+- Do not stretch, crop, or distort it.
+
+Place the official logo in the same general bottom-of-homepage area where the old 3D object appeared.
+
+Presentation:
+- Make the logo large enough to feel intentional and prominent.
+- Keep its proportions accurate.
+- Use the crimson logo on dark backgrounds.
+- Add only a restrained shadow or subtle crimson edge glow if it improves visibility.
+- A very subtle floating or opacity animation is acceptable.
+- Do not turn it into a different 3D shape.
+- Do not add a new mascot, icon, or decorative symbol around it.
+
+If a suitable transparent logo asset already exists in the project, reuse it. Otherwise, use the uploaded logo asset and add it to the project's existing asset structure.
+
+==================================================
+6. CONTENT READABILITY AND PAGE COMPOSITION
+==================================================
+
+Keep all existing homepage text, sections, cards, links, and interactive elements.
+
+Ensure:
+- Hero text remains easy to read over the eclipse.
+- Background contrast is controlled behind buttons and text.
+- The eclipse does not obscure important content.
+- The background transitions naturally into lower homepage sections.
+- The bottom logo replacement fits the existing page composition.
+- No unnecessary new sections or text are introduced.
+
+Do not fill the homepage with extra cards, labels, descriptions, or decorative UI.
+
+==================================================
+7. RESPONSIVE DESIGN
+==================================================
+
+Check the updated homepage at:
+- 320px
+- 360px
+- 375px
+- 390px
+- 414px
+- 768px
+- 1024px
+- 1280px
+- 1440px
+- 1920px
+
+Ensure:
+- The eclipse scales and positions correctly.
+- The hero text stays readable.
+- The background does not create horizontal overflow.
+- The new logo remains sharp and correctly proportioned.
+- The bottom logo does not overlap other content.
+- Mobile devices do not render unnecessarily expensive effects.
+
+==================================================
+8. STRICT FUNCTIONALITY PRESERVATION
+==================================================
+
+Before editing, inspect the existing homepage implementation and locate:
+- The current hero background.
+- The old 3D logo object near the bottom.
+- The official uploaded logo asset or existing logo references.
+- Existing homepage sections and styles.
+
+Preserve:
+- All existing page content.
+- Navigation and links.
+- Buttons and their behavior.
+- Authentication.
+- Backend logic and APIs.
+- Database behavior.
+- Existing animations unrelated to this task.
+- Responsive behavior that already works.
+
+Do not modify other pages.
+Do not change the site's routing or backend.
+Do not replace working functionality with mockups.
+
+==================================================
+FINAL GOAL
+==================================================
+
+Transform the NAERO homepage with a cinematic CRIMSON ECLIPSE background: a dark eclipse with a subtle crimson atmospheric rim, restrained lighting, and elegant motion.
+
+At the bottom of the homepage, remove the old 3D logo-shaped object and replace it with my exact new angular crimson NAERO logo.
+
+Keep the result clean, premium, atmospheric, and readable.
+
+Only make these requested homepage visual changes. Do not redesign the rest of the website.

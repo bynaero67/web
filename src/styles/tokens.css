@@ -1,0 +1,49 @@
+/* ==========================================================================
+   NAERO — JAPANESE STREETWEAR × DARK EDITORIAL TOKENS
+   ========================================================================== */
+
+:root {
+  --naero-obsidian: #08090B;
+  --naero-deep: #0D0E10;
+  --naero-charcoal: #141518;
+  --naero-graphite: #1B1D21;
+  --naero-concrete: #24262B;
+  --naero-steel: #383B42;
+
+  --naero-ghost: #F2F1ED;
+  --naero-soft: #D8D8D5;
+  --naero-muted: #92949A;
+  --naero-secondary: #666A73;
+
+  --naero-crimson: #B51F32;
+  --naero-crimson-deep: #801C2B;
+  --naero-silver: #A8ABB2;
+
+  /* Compatibility aliases */
+  --naero-bg: var(--naero-obsidian);
+  --naero-surface: var(--naero-charcoal);
+  --naero-elevated: var(--naero-graphite);
+  --naero-border: var(--naero-concrete);
+  --naero-border-strong: var(--naero-steel);
+  --naero-fg: var(--naero-ghost);
+  --naero-fg-muted: var(--naero-muted);
+  --naero-accent: var(--naero-crimson);
+
+  /* Editorial Typography System */
+  --pb-font-editorial: "Bodoni Moda", "Noto Sans JP", Georgia, serif;
+  --pb-font-display: "Space Grotesk", "Helvetica Neue", "Inter", sans-serif;
+  --pb-font-body: "Inter", "DM Sans", "Helvetica Neue", system-ui, sans-serif;
+  --pb-font-jp: "Noto Sans JP", "Hiragino Kaku Gothic ProN", sans-serif;
+  --pb-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Shared --pb-* tokens */
+  --pb-bg: var(--naero-obsidian);
+  --pb-surface: var(--naero-charcoal);
+  --pb-surface-2: var(--naero-graphite);
+  --pb-border: var(--naero-concrete);
+  --pb-border-strong: var(--naero-steel);
+  --pb-text: var(--naero-ghost);
+  --pb-text-muted: var(--naero-muted);
+  --pb-accent: var(--naero-crimson);
+  --pb-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}

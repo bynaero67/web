@@ -1,0 +1,40 @@
+NAERO HOMEPAGE BACKGROUND + LOGO REPLACEMENT PROMPT
+
+Redesign the homepage background to feel premium, cinematic, minimal, and interactive while preserving the existing Naero website structure, content, functionality, routes, and responsive behavior.
+
+BACKGROUND DIRECTION
+- Use a deep, atmospheric dark background with subtle layered depth.
+- Add a very soft monochrome gradient and restrained ambient lighting.
+- Introduce elegant floating particles or tiny blurred light points that drift slowly and naturally.
+- Add extremely subtle depth/parallax movement that responds gently to cursor movement.
+- Keep the center of the page clean so headings, cards, and buttons remain easy to read.
+- Use low-contrast decorative details, soft shadows, and smooth transitions. Avoid visual clutter, excessive glow, bright neon, or distracting animations.
+- Make the background feel intentional and polished on desktop and mobile. Reduce or disable motion when the user has reduced-motion enabled.
+
+REMOVE THE OLD 3D LOGO SHAPE
+- Find the existing large 3D logo-like shape/object displayed at the bottom of the homepage.
+- Remove that entire old 3D object and all of its related geometry, model, placeholder, effects, shadows, and animation code.
+- Do not leave an empty container, broken canvas, or leftover decorative shape.
+- Do not change or remove unrelated homepage sections.
+
+USE MY NEW NAERO LOGO IN ITS PLACE
+- Use the new Naero logo asset I provided/attached to the project. Do not recreate, approximate, redraw, distort, or substitute the logo.
+- Place the actual logo where the old bottom 3D shape used to be, as the new focal decorative element.
+- Preserve the logo's original proportions and silhouette. Use object-fit: contain; never stretch or crop it.
+- Present it as a refined dimensional visual: a clean, softly illuminated logo with restrained depth, realistic but subtle shading, and a faint ambient shadow beneath it.
+- Keep the logo crisp and recognizable. Do not add an outline, extra symbols, text, or effects that alter its design.
+- Add a slow, elegant idle motion only if it looks natural (for example, a very slight float or gentle tilt). Keep it subtle; do not spin aggressively.
+- On hover, allow a small smooth response such as a slight lift and a soft increase in illumination. On touch devices, keep the presentation static or use the subtle idle motion.
+- Make sure the logo is sized and positioned responsively and does not overlap content or cause horizontal scrolling.
+
+IMPLEMENTATION REQUIREMENTS
+- First inspect the existing homepage components and identify the exact source of the old 3D object before editing.
+- Reuse the project's existing framework, styling conventions, asset pipeline, and animation libraries. Do not add unnecessary dependencies.
+- Remove obsolete imports, model files/references, CSS, and animation logic only when they are exclusively used by the removed object.
+- Keep all existing links, buttons, forms, authentication, API calls, data, and admin functionality unchanged.
+- Do not rewrite unrelated components or change the site's content.
+- Ensure there are no console errors, missing assets, hydration issues, or layout shifts.
+- Test the homepage at desktop, tablet, and mobile sizes, and verify that the old 3D shape is completely gone and my actual new logo appears in its place.
+
+FINAL RESULT
+A premium Naero homepage with a subtle atmospheric background, the old bottom 3D logo shape fully removed, and my real new logo taking its place as a clean, elegant focal element. Make the changes directly in the existing project rather than creating a separate mockup.

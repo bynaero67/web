@@ -1,0 +1,814 @@
+/* ==========================================================================
+   NAERO — JAPANESE STREETWEAR × DARK EDITORIAL PRIMITIVES & INTERACTIONS
+   ========================================================================== */
+
+.naero-ui-control {
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: var(--pb-font-body);
+  box-sizing: border-box;
+}
+
+.naero-ui-surface {
+  background-color: #141518;
+  border: 1px solid #24262B;
+  color: #F2F1ED;
+}
+
+.naero-ui-surface-elevated {
+  background-color: #141518;
+  border: 1px solid #383B42;
+  box-shadow: 0 24px 64px -24px rgba(0, 0, 0, 0.92);
+}
+
+.naero-ui-focus:focus-visible {
+  outline: none;
+  border-color: #B51F32;
+  box-shadow: 0 0 0 1px rgba(181, 31, 50, 0.45);
+}
+
+.naero-ui-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.naero-ui-scroll::-webkit-scrollbar-track {
+  background: #08090B;
+}
+
+.naero-ui-scroll::-webkit-scrollbar-thumb {
+  background: #24262B;
+}
+
+.naero-ui-scroll::-webkit-scrollbar-thumb:hover {
+  background: #B51F32;
+}
+
+.naero-number-clean::-webkit-outer-spin-button,
+.naero-number-clean::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.naero-number-clean {
+  -moz-appearance: textfield;
+}
+
+/* Editorial Typography Utilities */
+.font-poster {
+  font-family: var(--pb-font-display);
+  text-transform: uppercase;
+  letter-spacing: -0.03em;
+  line-height: 0.92;
+}
+
+.font-editorial {
+  font-family: var(--pb-font-editorial);
+  letter-spacing: -0.02em;
+  line-height: 0.98;
+}
+
+.font-jp {
+  font-family: var(--pb-font-jp);
+}
+
+.jp-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--pb-font-jp);
+  letter-spacing: 0.28em;
+}
+
+/* Subtle 35mm Film Grain */
+.pb-noise {
+  position: relative;
+}
+
+.pb-noise::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+  z-index: 1;
+}
+
+.pb-fine-grid {
+  background-image:
+    linear-gradient(to right, rgba(242, 241, 237, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 241, 237, 0.025) 1px, transparent 1px);
+  background-size: 80px 80px;
+}
+
+/* Minimal Dark Editorial Panels */
+.pb-panel {
+  position: relative;
+  background: #141518;
+  border: 1px solid #24262B;
+  box-shadow: 0 20px 52px -28px rgba(0, 0, 0, 0.9);
+}
+
+.pb-panel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(168, 171, 178, 0.22) 50%, transparent 100%);
+  pointer-events: none;
+}
+
+.pb-panel-inset {
+  background: #0D0E10;
+  border: 1px solid #24262B;
+}
+
+.pb-editorial-heading {
+  font-family: var(--pb-font-display);
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.pb-editorial-body {
+  font-family: var(--pb-font-body);
+}
+
+.pb-chrome-text {
+  color: #F2F1ED;
+}
+
+.pb-chrome-muted {
+  color: #92949A;
+}
+
+.pb-divider {
+  height: 1px;
+  width: 100%;
+  border: 0;
+  background: #24262B;
+}
+
+.pb-divider-soft {
+  height: 1px;
+  width: 100%;
+  border: 0;
+  background: linear-gradient(90deg, transparent, rgba(56, 59, 66, 0.9) 50%, transparent);
+}
+
+/* ── Editorial Interactive Buttons & Directional Wipe ── */
+.ed-btn-wipe-crimson,
+.ed-btn-wipe-light {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.ed-btn-wipe-crimson::before,
+.ed-btn-wipe-light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.ed-btn-wipe-crimson::before {
+  background: #B51F32;
+}
+
+.ed-btn-wipe-light::before {
+  background: #F2F1ED;
+}
+
+.ed-btn-wipe-crimson:not(:disabled):hover::before,
+.ed-btn-wipe-light:not(:disabled):hover::before {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* Offset architectural backing frame for editorial/sticker buttons */
+.ed-btn-offset {
+  position: relative;
+  isolation: isolate;
+}
+
+.ed-btn-offset::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid #B51F32;
+  transform: translate(4px, 4px);
+  z-index: -1;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  pointer-events: none;
+}
+
+.ed-btn-offset:not(:disabled):hover::after {
+  transform: translate(0, 0);
+  opacity: 0;
+}
+
+/* Subtle interactive card elevation & border shift */
+.ed-card-hover {
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ed-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: #666A73;
+}
+
+.ed-card-hover:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* Directional arrow slide helper */
+.ed-arrow {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .ed-arrow {
+  transform: translateX(3px);
+}
+
+/* Animated diagonal arrow slide */
+.ed-arrow-up {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .ed-arrow-up {
+  transform: translate(2px, -2px);
+}
+
+/* Editorial input focus hairline sweep */
+.ed-input-wrap {
+  position: relative;
+}
+
+.ed-input-wrap::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: #B51F32;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.ed-input-wrap:focus-within::after {
+  transform: scaleX(1);
+}
+
+/* Editorial Animated Underline Link */
+.pb-link-underline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pb-link-underline::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1px;
+  background: #B51F32;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pb-link-underline:hover::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* Subtle interactive table row highlight */
+.ed-table-row {
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.ed-table-row:hover {
+  background-color: rgba(242, 241, 237, 0.028);
+}
+
+/* Subtle Hairline Crimson Tag */
+.ed-meta-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background-color: #B51F32;
+  flex-shrink: 0;
+}
+
+/* Grayscale Image Magazine Treatment */
+.ed-photo {
+  filter: grayscale(100%) contrast(1.08) brightness(0.88);
+  transition: filter 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .ed-photo {
+  filter: grayscale(18%) contrast(1.04) brightness(0.98);
+}
+
+/* Subtle Marquee */
+@keyframes ed-marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.ed-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: ed-marquee 42s linear infinite;
+}
+
+.ed-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* ── Floating Editorial Ambient Motion (GPU Transform/Opacity Only) ── */
+@keyframes ed-float-slow {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+
+@keyframes ed-float-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(6px, -8px, 0) rotate(2.5deg); }
+}
+
+@keyframes ed-float-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  33% { transform: translate3d(-4px, -6px, 0); }
+  66% { transform: translate3d(4px, -3px, 0); }
+}
+
+@keyframes ed-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ed-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes ed-scroll-cue {
+  0% { transform: translateY(-100%); opacity: 0; }
+  25% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateY(250%); opacity: 0; }
+}
+
+.ed-float-slow {
+  animation: ed-float-slow 7.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ed-float-drift {
+  animation: ed-float-drift 10s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ed-float-bob {
+  animation: ed-float-bob 8.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ed-spin-slow {
+  animation: ed-spin-slow 34s linear infinite;
+  will-change: transform;
+}
+
+.ed-spin-reverse {
+  animation: ed-spin-reverse 26s linear infinite;
+  will-change: transform;
+}
+
+.ed-scroll-cue {
+  animation: ed-scroll-cue 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Interactive editorial headline letter-spacing shift */
+.ed-headline-interactive {
+  transition: letter-spacing 0.38s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease;
+}
+
+.ed-headline-interactive:hover {
+  letter-spacing: 0.005em;
+}
+
+/* ── Scoped Fortress Dark Editorial Visual Harmonization ──
+   Brings all 23 Fortress panels into sharp obsidian/graphite/crimson
+   editorial language without modifying any logic, APIs, or handlers. */
+.fortress-editorial-shell .rounded-2xl {
+  border-radius: 2px;
+}
+
+.fortress-editorial-shell .rounded-xl {
+  border-radius: 2px;
+}
+
+.fortress-editorial-shell .rounded-lg {
+  border-radius: 2px;
+}
+
+.fortress-editorial-shell table {
+  font-variant-numeric: tabular-nums;
+}
+
+.fortress-editorial-shell thead tr {
+  background-color: #0D0E10;
+  border-bottom: 1px solid #24262B;
+}
+
+.fortress-editorial-shell thead th {
+  font-family: var(--pb-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #92949A;
+  font-weight: 500;
+}
+
+.fortress-editorial-shell tbody tr {
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.fortress-editorial-shell tbody tr:hover {
+  background-color: rgba(242, 241, 237, 0.032);
+}
+
+.fortress-editorial-shell .naero-border-reveal {
+  background: #0D0E10 !important;
+  border-color: #24262B;
+  box-shadow: 0 20px 50px -30px rgba(0, 0, 0, 0.92);
+  transition: border-color 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fortress-editorial-shell .naero-border-reveal:hover {
+  border-color: #383B42;
+}
+
+.fortress-editorial-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.fortress-editorial-shell textarea,
+.fortress-editorial-shell select {
+  border-radius: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fortress-editorial-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+.fortress-editorial-shell textarea:focus,
+.fortress-editorial-shell select:focus {
+  border-color: #B51F32;
+  outline: none;
+}
+
+/* ── Global Button Corner Enforcement (Zero Rounded Corners) ──
+   Applies strictly to buttons and button-role controls across all pages,
+   modals, dropdowns, Fortress admin panels, and states. Non-button elements
+   (inputs, cards, modals, avatars) are untouched. */
+button:not([role="switch"]),
+button:not([role="switch"]):hover,
+button:not([role="switch"]):active,
+button:not([role="switch"]):focus,
+button:not([role="switch"]):focus-visible,
+button:not([role="switch"]):disabled,
+button:not([role="switch"])::before,
+button:not([role="switch"])::after,
+[role="button"],
+[role="button"]:hover,
+[role="button"]:active,
+[role="button"]:focus,
+[role="button"]:focus-visible,
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+.btn,
+.naero-btn {
+  border-radius: 0 !important;
+}
+
+/* ── Global Custom Cursor Hiding (Desktop Fine-Pointer Only) ──
+   Active ONLY when the JS custom cursor initializes successfully.
+   Automatically restores native cursor on touch, reduced motion, or failure. */
+@media (hover: hover) and (pointer: fine) {
+  html.naero-cursor-active,
+  html.naero-cursor-active *,
+  html.naero-cursor-active *::before,
+  html.naero-cursor-active *::after {
+    cursor: none !important;
+  }
+}
+
+@keyframes naero-cursor-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.32);
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.1);
+    opacity: 0;
+  }
+}
+
+@keyframes naero-cursor-flash {
+  0% {
+    transform: translate(-50%, -50%) scale(0.6);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+.naero-cursor-ripple {
+  animation: naero-cursor-ripple 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.naero-cursor-flash {
+  animation: naero-cursor-flash 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ── Unified Control Component Redesign (Native Sliders, Selects, Checkboxes, Radios) ── */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: #24262B;
+  border: 1px solid #383B42;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+input[type="range"]:hover {
+  border-color: #666A73;
+}
+
+input[type="range"]:focus-visible {
+  border-color: #B51F32;
+  box-shadow: 0 0 0 1px rgba(181, 31, 50, 0.35);
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  background: transparent;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 14px;
+  width: 10px;
+  margin-top: -6px;
+  background: #F2F1ED;
+  border: 1px solid #08090B;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(56, 59, 66, 0.8);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb {
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(181, 31, 50, 0.22), 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+input[type="range"]:active::-webkit-slider-thumb {
+  background: #B51F32;
+  transform: scale(1.12);
+  box-shadow: 0 0 0 4px rgba(181, 31, 50, 0.28);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  background: #24262B;
+  border: 1px solid #383B42;
+}
+
+input[type="range"]::-moz-range-progress {
+  height: 4px;
+  background: #B51F32;
+}
+
+input[type="range"]::-moz-range-thumb {
+  height: 14px;
+  width: 10px;
+  border-radius: 0;
+  background: #F2F1ED;
+  border: 1px solid #08090B;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+input[type="range"]:hover::-moz-range-thumb {
+  box-shadow: 0 0 0 3px rgba(181, 31, 50, 0.22);
+}
+
+input[type="range"]:active::-moz-range-thumb {
+  background: #B51F32;
+  transform: scale(1.12);
+}
+
+select:not([multiple]) {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: #0D0E10;
+  border: 1px solid #24262B;
+  color: #F2F1ED;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2392949A' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 14px 14px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+select:not([multiple]):hover:not(:disabled) {
+  border-color: #383B42;
+  background-color: #141518;
+}
+
+select:not([multiple]):focus {
+  outline: none;
+  border-color: #B51F32;
+  background-color: #141518;
+  box-shadow: 0 0 0 1px rgba(181, 31, 50, 0.3);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23B51F32' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+select:not([multiple]) option {
+  background-color: #141518;
+  color: #F2F1ED;
+}
+
+input[type="checkbox"]:not(.sr-only) {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 1px solid #383B42;
+  border-radius: 0;
+  background-color: #0D0E10;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  transition: background-color 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+input[type="checkbox"]:not(.sr-only)::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  transform: scale(0);
+  transform-origin: center;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  background-color: #F2F1ED;
+  clip-path: polygon(14% 48%, 0 62%, 41% 100%, 100% 18%, 85% 5%, 39% 71%);
+}
+
+input[type="checkbox"]:not(.sr-only):hover:not(:disabled) {
+  border-color: #92949A;
+  background-color: #141518;
+}
+
+input[type="checkbox"]:not(.sr-only):checked {
+  background-color: #B51F32;
+  border-color: #B51F32;
+  box-shadow: 0 0 0 1px rgba(181, 31, 50, 0.22);
+}
+
+input[type="checkbox"]:not(.sr-only):checked::before {
+  transform: scale(1);
+}
+
+input[type="checkbox"]:not(.sr-only):active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+input[type="checkbox"]:not(.sr-only):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #08090B, 0 0 0 3px #B51F32;
+}
+
+input[type="radio"]:not(.sr-only) {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border: 1px solid #383B42;
+  border-radius: 9999px;
+  background-color: #08090B;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+input[type="radio"]:not(.sr-only)::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  transform: scale(0);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  background-color: #B51F32;
+}
+
+input[type="radio"]:not(.sr-only):hover:not(:disabled) {
+  border-color: #92949A;
+}
+
+input[type="radio"]:not(.sr-only):checked {
+  border-color: #B51F32;
+  box-shadow: 0 0 0 2px rgba(181, 31, 50, 0.15);
+}
+
+input[type="radio"]:not(.sr-only):checked::before {
+  transform: scale(1);
+}
+
+input[type="radio"]:not(.sr-only):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #08090B, 0 0 0 3px #B51F32;
+}
+
+/* ── NAERO Skeleton Shimmer System ── */
+@keyframes naero-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.naero-skeleton {
+  background: linear-gradient(
+    105deg,
+    #141518 22%,
+    #1E2025 48%,
+    #24262B 52%,
+    #1E2025 56%,
+    #141518 82%
+  );
+  background-size: 200% 100%;
+  animation: naero-shimmer 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-marquee-track,
+  .ed-float-slow,
+  .ed-float-drift,
+  .ed-float-bob,
+  .ed-spin-slow,
+  .ed-spin-reverse,
+  .ed-scroll-cue,
+  .naero-cursor-ripple,
+  .naero-cursor-flash,
+  .naero-skeleton {
+    animation: none !important;
+  }
+  .ed-photo,
+  .ed-btn-wipe-crimson::before,
+  .ed-btn-wipe-light::before,
+  .ed-btn-offset::after,
+  .ed-card-hover,
+  .ed-arrow,
+  .ed-arrow-up,
+  .ed-input-wrap::after,
+  .pb-link-underline::after,
+  .ed-headline-interactive,
+  input[type="range"]::-webkit-slider-thumb,
+  input[type="checkbox"]:not(.sr-only),
+  input[type="checkbox"]:not(.sr-only)::before,
+  input[type="radio"]:not(.sr-only),
+  input[type="radio"]:not(.sr-only)::before {
+    transition: none !important;
+  }
+}
