@@ -65,6 +65,7 @@ import {
   parseLoaderMetricsRange,
 } from './loader-telemetry.ts';
 import {
+  ALL_VERIFICATION_PROVIDERS,
   buildLinkvertiseDynamicUrl,
   buildProviderCheckpointUrl,
   normalizeVerificationProvider,
@@ -1476,6 +1477,239 @@ export function createPublicAccessRouter(): Router {
       }
     }
   );
+
+  const getKeyDefaults = async () => {
+    try {
+      const raw = await fortressStore.getUnsealedIntegrationSecret('ui', 'GET_KEY_LINK_CONFIG');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const provRaw = typeof parsed.preferredProvider === 'string' ? parsed.preferredProvider.trim().toLowerCase() : '';
+      const preferredProvider: 'lootlabs' | 'linkvertise' | 'workink' =
+        provRaw === 'lootlabs' || provRaw === 'linkvertise' || provRaw === 'workink'
+          ? provRaw
+          : 'lootlabs';
+      return {
+        preferredProvider,
+        preferredPlanId:
+          typeof parsed.preferredPlanId === 'string' ? parsed.preferredPlanId.trim().slice(0, 64) : '',
+        preferredPlanSlug:
+          typeof parsed.preferredPlanSlug === 'string' ? parsed.preferredPlanSlug.trim().slice(0, 64) : '',
+        preferredDurationHours:
+          typeof parsed.preferredDurationHours === 'number' && Number.isFinite(parsed.preferredDurationHours)
+            ? Math.max(1, Math.min(8760, Math.round(parsed.preferredDurationHours)))
+            : 24,
+        autoStart: parsed.autoStart !== false,
+        autoLaunch: Boolean(parsed.autoLaunch),
+        buttonLabel:
+          typeof parsed.buttonLabel === 'string' && parsed.buttonLabel.trim()
+            ? parsed.buttonLabel.trim().slice(0, 64)
+            : 'Get Key',
+        description:
+          typeof parsed.description === 'string' && parsed.description.trim()
+            ? parsed.description.trim().slice(0, 200)
+            : 'Complete a quick verification to unlock your key.',
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  router.get('/access/get-key-defaults', async (_req: AuthenticatedRequest, res: Response) => {
+    try {
+      const saved = await getKeyDefaults();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        defaults: saved ?? {
+          preferredProvider: 'lootlabs',
+          preferredPlanId: '',
+          preferredPlanSlug: '24h',
+          preferredDurationHours: 24,
+          autoStart: true,
+          autoLaunch: false,
+          buttonLabel: 'Get Key',
+          description: 'Complete a quick verification to unlock your key.',
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to load key link settings.' });
+    }
+  });
+
+  router.get('/get-key', claimLimiter, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const [plans, providers, saved] = await Promise.all([
+        fortressStore.listAccessPlans(true),
+        fortressStore.getVerificationProvidersSummary(),
+        getKeyDefaults(),
+      ]);
+
+      const enabledProviders = providers.filter((p) => p.enabled);
+      const rawProv = typeof req.query.provider === 'string' ? req.query.provider.trim().toLowerCase() : '';
+      const explicitProv =
+        rawProv === 'lootlabs' || rawProv === 'linkvertise' || rawProv === 'workink'
+          ? rawProv
+          : rawProv === 'work.ink'
+            ? 'workink'
+            : null;
+      const chosenProvider =
+        explicitProv ??
+        (saved?.preferredProvider && ALL_VERIFICATION_PROVIDERS.includes(saved.preferredProvider)
+          ? saved.preferredProvider
+          : enabledProviders[0]?.id ?? 'lootlabs');
+      const providerInfo = providers.find((p) => p.id === chosenProvider) ?? null;
+
+      const rawPlan = typeof req.query.plan === 'string' ? req.query.plan.trim().toLowerCase() : '';
+      const rawDuration = typeof req.query.duration === 'string' ? Number(req.query.duration) : NaN;
+      const targetPlan =
+        (rawPlan
+          ? plans.find((p) => p.id.toLowerCase() === rawPlan || p.slug.toLowerCase() === rawPlan)
+          : null) ??
+        (Number.isFinite(rawDuration) && rawDuration > 0
+          ? plans.find((p) => p.durationHours === Math.round(rawDuration))
+          : null) ??
+        (saved?.preferredPlanId
+          ? plans.find((p) => p.id === saved.preferredPlanId)
+          : null) ??
+        (saved?.preferredPlanSlug
+          ? plans.find((p) => p.slug.toLowerCase() === saved.preferredPlanSlug.toLowerCase())
+          : null) ??
+        (saved?.preferredDurationHours
+          ? plans.find((p) => p.durationHours === saved.preferredDurationHours)
+          : null) ??
+        plans[0] ??
+        null;
+
+      const autoParam = typeof req.query.auto === 'string' ? req.query.auto.trim().toLowerCase() : '';
+      const autoStart =
+        autoParam === '0' || autoParam === 'false'
+          ? false
+          : autoParam === '1' || autoParam === 'true'
+            ? true
+            : saved?.autoStart !== false;
+
+      const launchParam = typeof req.query.launch === 'string' ? req.query.launch.trim().toLowerCase() : '';
+      const autoLaunch =
+        launchParam === '0' || launchParam === 'false'
+          ? false
+          : launchParam === '1' || launchParam === 'true'
+            ? true
+            : Boolean(saved?.autoLaunch);
+
+      const getAccessParams = new URLSearchParams();
+      getAccessParams.set('provider', chosenProvider);
+      if (targetPlan) {
+        getAccessParams.set('plan', targetPlan.slug || targetPlan.id);
+      }
+      if (autoStart) getAccessParams.set('auto', '1');
+      if (autoLaunch) getAccessParams.set('launch', '1');
+      const getAccessPath = `/get-access?${getAccessParams.toString()}`;
+
+      if (String(req.query.format || '').toLowerCase() === 'json') {
+        const origin = getAuthBaseUrl(req).replace(/\/+$/, '');
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({
+          ok: true,
+          provider: chosenProvider,
+          providerEnabled: Boolean(providerInfo?.enabled),
+          planId: targetPlan?.id ?? null,
+          planSlug: targetPlan?.slug ?? null,
+          planName: targetPlan?.name ?? null,
+          durationHours: targetPlan?.durationHours ?? null,
+          autoStart,
+          autoLaunch,
+          keySystemUrl: `${origin}${getAccessPath}`,
+          directUrl: `${origin}/api/get-key?${getAccessParams.toString()}`,
+        });
+        return;
+      }
+
+      if (!targetPlan || !providerInfo?.enabled || !req.currentUser || !autoStart) {
+        res.redirect(302, getAccessPath);
+        return;
+      }
+
+      const cookies = parseCookies(req);
+      const existingRaw = cookies[VERIFICATION_SESSION_COOKIE];
+      if (existingRaw) {
+        const existing = await fortressStore.getVerificationSessionByToken(existingRaw);
+        if (
+          existing &&
+          (!existing.session.userId || existing.session.userId === req.currentUser.id) &&
+          (existing.session.status === 'active' || existing.session.status === 'completed')
+        ) {
+          if (
+            existing.session.planId === targetPlan.id &&
+            normalizeVerificationProvider(existing.session.provider) === chosenProvider
+          ) {
+            if (autoLaunch && existing.session.status === 'active') {
+              const nextCp = existing.checkpoints.find(
+                (c) => c.status === 'available' || c.status === 'in_progress'
+              );
+              if (nextCp) {
+                try {
+                  const started = await fortressStore.startCheckpointRedirect(
+                    existingRaw,
+                    nextCp.checkpointIndex,
+                    { baseOrigin: getAuthBaseUrl(req) }
+                  );
+                  const dest = new URL(started.redirectUrl);
+                  if (dest.protocol === 'https:' || dest.protocol === 'http:') {
+                    res.redirect(302, dest.toString());
+                    return;
+                  }
+                } catch {
+                  // Fall back to verify screen if provider redirect cannot launch yet
+                }
+              }
+            }
+            res.redirect(302, '/verify');
+            return;
+          }
+          res.redirect(302, getAccessPath);
+          return;
+        }
+      }
+
+      const created = await fortressStore.createVerificationSession({
+        planId: targetPlan.id,
+        provider: chosenProvider,
+        userId: req.currentUser.id,
+        guestId: null,
+        ipAddress: getClientIp(req),
+        userAgent: req.headers['user-agent'] ?? null,
+        replaceExisting: false,
+      });
+
+      const settings = await fortressStore.getLootlabsSettings();
+      setAuthCookie(
+        res,
+        VERIFICATION_SESSION_COOKIE,
+        created.rawSessionToken,
+        Math.max(10, settings.sessionTtlMinutes) * 60 * 1000,
+        req
+      );
+
+      if (autoLaunch) {
+        try {
+          const started = await fortressStore.startCheckpointRedirect(created.rawSessionToken, 1, {
+            baseOrigin: getAuthBaseUrl(req),
+          });
+          const dest = new URL(started.redirectUrl);
+          if (dest.protocol === 'https:' || dest.protocol === 'http:') {
+            res.redirect(302, dest.toString());
+            return;
+          }
+        } catch {
+          // Fall back to verify screen if provider redirect cannot launch yet
+        }
+      }
+
+      res.redirect(302, '/verify');
+    } catch (err) {
+      console.error('Get-key redirect error:', err);
+      res.redirect(302, '/get-access');
+    }
+  });
 
   return router;
 }
@@ -7152,6 +7386,151 @@ export function createFortressAdminRouter(): Router {
       } catch (err) {
         console.error('Fortress game-loaders save error:', err);
         res.status(500).json({ error: 'Unable to save endpoint loader script.' });
+      }
+    }
+  );
+
+  router.get('/get-key-config', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const [plans, providers, raw] = await Promise.all([
+        fortressStore.listAccessPlans(false),
+        fortressStore.getVerificationProvidersSummary(),
+        fortressStore.getUnsealedIntegrationSecret('ui', 'GET_KEY_LINK_CONFIG').catch(() => null),
+      ]);
+      let saved: Record<string, unknown> | null = null;
+      if (raw) {
+        try {
+          saved = JSON.parse(raw) as Record<string, unknown>;
+        } catch {
+          saved = null;
+        }
+      }
+      const provRaw =
+        saved && typeof saved.preferredProvider === 'string'
+          ? saved.preferredProvider.trim().toLowerCase()
+          : '';
+      const preferredProvider =
+        provRaw === 'lootlabs' || provRaw === 'linkvertise' || provRaw === 'workink'
+          ? provRaw
+          : providers.find((p) => p.enabled)?.id ?? 'lootlabs';
+
+      const defaultPlan = plans.find((p) => p.enabled) ?? plans[0] ?? null;
+      const savedPlan =
+        (saved && typeof saved.preferredPlanId === 'string'
+          ? plans.find((p) => p.id === saved!.preferredPlanId)
+          : null) ??
+        (saved && typeof saved.preferredPlanSlug === 'string'
+          ? plans.find((p) => p.slug === saved!.preferredPlanSlug)
+          : null) ??
+        defaultPlan;
+
+      const config = {
+        preferredProvider,
+        preferredPlanId: savedPlan?.id ?? '',
+        preferredPlanSlug: savedPlan?.slug ?? '24h',
+        preferredDurationHours: savedPlan?.durationHours ?? 24,
+        autoStart: saved ? saved.autoStart !== false : true,
+        autoLaunch: saved ? Boolean(saved.autoLaunch) : false,
+        buttonLabel:
+          saved && typeof saved.buttonLabel === 'string' && saved.buttonLabel.trim()
+            ? saved.buttonLabel.trim().slice(0, 64)
+            : 'Get Key',
+        description:
+          saved && typeof saved.description === 'string' && saved.description.trim()
+            ? saved.description.trim().slice(0, 200)
+            : 'Complete a quick verification to unlock your key.',
+      };
+
+      res.json({
+        config,
+        plans,
+        providers,
+        origin: getAuthBaseUrl(req).replace(/\/+$/, ''),
+      });
+    } catch (err) {
+      console.error('Fortress get-key-config read error:', err);
+      res.status(500).json({ error: 'Unable to load key link settings.' });
+    }
+  });
+
+  router.put(
+    '/get-key-config',
+    adminMutationLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const rawProv =
+          typeof body.preferredProvider === 'string'
+            ? body.preferredProvider.trim().toLowerCase()
+            : '';
+        if (rawProv !== 'lootlabs' && rawProv !== 'linkvertise' && rawProv !== 'workink') {
+          res.status(400).json({ error: 'Choose a valid verification provider.' });
+          return;
+        }
+
+        const plans = await fortressStore.listAccessPlans(false);
+        const requestedPlanId =
+          typeof body.preferredPlanId === 'string' ? body.preferredPlanId.trim() : '';
+        const requestedSlug =
+          typeof body.preferredPlanSlug === 'string' ? body.preferredPlanSlug.trim().toLowerCase() : '';
+        const matchedPlan =
+          (requestedPlanId ? plans.find((p) => p.id === requestedPlanId) : null) ??
+          (requestedSlug ? plans.find((p) => p.slug.toLowerCase() === requestedSlug) : null) ??
+          plans.find((p) => p.enabled) ??
+          plans[0] ??
+          null;
+
+        const buttonLabel =
+          typeof body.buttonLabel === 'string' && body.buttonLabel.trim()
+            ? body.buttonLabel.trim().slice(0, 64)
+            : 'Get Key';
+        const description =
+          typeof body.description === 'string' && body.description.trim()
+            ? body.description.trim().slice(0, 200)
+            : 'Complete a quick verification to unlock your key.';
+
+        const nextConfig = {
+          preferredProvider: rawProv,
+          preferredPlanId: matchedPlan?.id ?? '',
+          preferredPlanSlug: matchedPlan?.slug ?? '24h',
+          preferredDurationHours: matchedPlan?.durationHours ?? 24,
+          autoStart: body.autoStart !== false,
+          autoLaunch: Boolean(body.autoLaunch),
+          buttonLabel,
+          description,
+        };
+
+        await fortressStore.upsertIntegrationSecret({
+          integration: 'ui',
+          keyName: 'GET_KEY_LINK_CONFIG',
+          label: 'Get Key Link Defaults',
+          category: 'ui',
+          valuePlain: JSON.stringify(nextConfig),
+          isSecret: false,
+          updatedByAdminId: req.currentUser!.id,
+        });
+
+        await fortressStore.recordAuditLog({
+          eventType: 'admin_settings_changed',
+          actorType: 'admin',
+          actorId: req.currentUser!.id,
+          actorLabel: req.currentUser!.displayUsername,
+          targetType: 'app_settings',
+          targetId: 'get_key_link_config',
+          result: 'success',
+          ipAddress: getClientIp(req),
+          metadata: {
+            preferredProvider: nextConfig.preferredProvider,
+            preferredPlanSlug: nextConfig.preferredPlanSlug,
+            autoStart: nextConfig.autoStart,
+            autoLaunch: nextConfig.autoLaunch,
+          },
+        });
+
+        res.json({ saved: true, config: nextConfig });
+      } catch (err) {
+        console.error('Fortress get-key-config save error:', err);
+        res.status(500).json({ error: 'Unable to save key link settings.' });
       }
     }
   );

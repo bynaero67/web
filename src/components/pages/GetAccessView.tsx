@@ -70,21 +70,117 @@ export function GetAccessView({ user, onOpenAuth, onNavigate }: GetAccessViewPro
     requestedProvider: VerificationProvider;
     existing: ActiveSessionSummary;
   } | null>(null);
+  const autoTriggeredRef = useRef(false);
   const stepTwoRef = useRef<HTMLDivElement | null>(null);
   const shouldReduce = useReducedMotion();
   const { toast } = useToast();
 
+  const readGetKeyIntent = useCallback(() => {
+    const fallback = {
+      provider: null as VerificationProvider | null,
+      plan: '' as string,
+      duration: null as number | null,
+      auto: false,
+      launch: false,
+      hasExplicitParams: false,
+    };
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawProv = (params.get('provider') || '').trim().toLowerCase();
+      const rawPlan = (params.get('plan') || '').trim().toLowerCase();
+      const rawDur = params.get('duration');
+      const rawAuto = (params.get('auto') || '').trim().toLowerCase();
+      const rawLaunch = (params.get('launch') || '').trim().toLowerCase();
+
+      const hasExplicit = Boolean(rawProv || rawPlan || rawDur || rawAuto || rawLaunch);
+      if (hasExplicit) {
+        const provider: VerificationProvider | null =
+          rawProv === 'lootlabs' || rawProv === 'linkvertise' || rawProv === 'workink'
+            ? rawProv
+            : rawProv === 'work.ink'
+              ? 'workink'
+              : null;
+        const duration = rawDur && Number.isFinite(Number(rawDur)) ? Number(rawDur) : null;
+        const intent = {
+          provider,
+          plan: rawPlan,
+          duration,
+          auto: rawAuto === '1' || rawAuto === 'true',
+          launch: rawLaunch === '1' || rawLaunch === 'true',
+          hasExplicitParams: true,
+        };
+        if (!user) {
+          try {
+            window.sessionStorage.setItem('naero_get_key_intent', JSON.stringify(intent));
+          } catch {
+            // ignore storage errors
+          }
+        }
+        return intent;
+      }
+
+      if (user) {
+        const stored = window.sessionStorage.getItem('naero_get_key_intent');
+        if (stored) {
+          const parsed = JSON.parse(stored) as {
+            provider?: string | null;
+            plan?: string;
+            duration?: number | null;
+            auto?: boolean;
+            launch?: boolean;
+          };
+          const provider: VerificationProvider | null =
+            parsed.provider === 'lootlabs' ||
+            parsed.provider === 'linkvertise' ||
+            parsed.provider === 'workink'
+              ? parsed.provider
+              : null;
+          return {
+            provider,
+            plan: typeof parsed.plan === 'string' ? parsed.plan : '',
+            duration: typeof parsed.duration === 'number' ? parsed.duration : null,
+            auto: Boolean(parsed.auto),
+            launch: Boolean(parsed.launch),
+            hasExplicitParams: true,
+          };
+        }
+      }
+    } catch {
+      // ignore URL/storage parsing errors
+    }
+    return fallback;
+  }, [user]);
+
   const loadPlans = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch<{
-      plans?: AccessPlanDto[];
-      providers?: VerificationProviderSummary[];
-      activeSession?: ActiveSessionSummary | null;
-    }>('/api/access/plans');
+    const [res, defaultsRes] = await Promise.all([
+      apiFetch<{
+        plans?: AccessPlanDto[];
+        providers?: VerificationProviderSummary[];
+        activeSession?: ActiveSessionSummary | null;
+      }>('/api/access/plans'),
+      apiFetch<{
+        defaults?: {
+          preferredProvider?: VerificationProvider;
+          preferredPlanId?: string;
+          preferredPlanSlug?: string;
+          preferredDurationHours?: number;
+          autoStart?: boolean;
+          autoLaunch?: boolean;
+        };
+      }>('/api/access/get-key-defaults'),
+    ]);
+
+    const loadedPlans = res.ok && Array.isArray(res.data.plans) ? res.data.plans : [];
+    const loadedProviders =
+      res.ok && Array.isArray(res.data.providers)
+        ? res.data.providers
+        : DEFAULT_VERIFICATION_PROVIDERS;
+
     if (res.ok && res.data.plans) {
-      setPlans(res.data.plans);
+      setPlans(loadedPlans);
       if (Array.isArray(res.data.providers)) {
-        setProviders(res.data.providers);
+        setProviders(loadedProviders);
       }
       if (user && res.data.activeSession) {
         setActiveSession(res.data.activeSession);
@@ -93,8 +189,127 @@ export function GetAccessView({ user, onOpenAuth, onNavigate }: GetAccessViewPro
         setActiveSession(null);
       }
     }
+
+    const intent = readGetKeyIntent();
+    const defaults = defaultsRes.ok ? defaultsRes.data.defaults : undefined;
+    const enabledList = loadedProviders.filter((p) => p.enabled);
+
+    const targetProvId =
+      intent.provider ??
+      (defaults?.preferredProvider &&
+      (defaults.preferredProvider === 'lootlabs' ||
+        defaults.preferredProvider === 'linkvertise' ||
+        defaults.preferredProvider === 'workink')
+        ? defaults.preferredProvider
+        : null);
+    const matchedProvider =
+      (targetProvId ? enabledList.find((p) => p.id === targetProvId) : null) ?? null;
+
+    const matchedPlan =
+      (intent.plan
+        ? loadedPlans.find(
+            (p) => p.id.toLowerCase() === intent.plan || p.slug.toLowerCase() === intent.plan
+          )
+        : null) ??
+      (intent.duration
+        ? loadedPlans.find((p) => p.durationHours === Math.round(intent.duration!))
+        : null) ??
+      (defaults?.preferredPlanId
+        ? loadedPlans.find((p) => p.id === defaults.preferredPlanId)
+        : null) ??
+      (defaults?.preferredPlanSlug
+        ? loadedPlans.find((p) => p.slug.toLowerCase() === defaults.preferredPlanSlug!.toLowerCase())
+        : null) ??
+      (defaults?.preferredDurationHours
+        ? loadedPlans.find((p) => p.durationHours === defaults.preferredDurationHours)
+        : null) ??
+      null;
+
+    if (matchedPlan) {
+      setSelectedPlanId((curr) => curr ?? matchedPlan.id);
+    }
+
     setLoading(false);
-  }, [user]);
+
+    if (
+      user &&
+      intent.hasExplicitParams &&
+      intent.auto &&
+      !autoTriggeredRef.current &&
+      matchedPlan
+    ) {
+      const chosenProv = matchedProvider ?? enabledList[0] ?? null;
+      if (!chosenProv) {
+        setProviderError('Verification providers are currently paused. Please try again shortly.');
+        return;
+      }
+      autoTriggeredRef.current = true;
+      try {
+        window.sessionStorage.removeItem('naero_get_key_intent');
+      } catch {
+        // ignore storage errors
+      }
+      const existing = res.ok ? res.data.activeSession : null;
+      if (
+        existing &&
+        (existing.planId !== matchedPlan.id ||
+          (existing.provider && existing.provider !== chosenProv.id))
+      ) {
+        setConflictPrompt({
+          requestedPlanId: matchedPlan.id,
+          requestedProvider: chosenProv.id,
+          existing,
+        });
+        return;
+      }
+      setBusyProvider(chosenProv.id);
+      setStartingPlanId(matchedPlan.id);
+      setProviderError(null);
+      const sessionRes = await apiFetch<{
+        session?: { id: string; status?: string };
+        activeSession?: ActiveSessionSummary;
+        error?: string;
+      }>('/api/access/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ planId: matchedPlan.id, provider: chosenProv.id, replaceExisting: false }),
+      });
+      setBusyProvider(null);
+      setStartingPlanId(null);
+
+      if (sessionRes.ok) {
+        if (intent.launch && sessionRes.data.session?.status !== 'completed') {
+          const cpRes = await apiFetch<{ redirectUrl?: string }>(
+            '/api/access/sessions/checkpoints/1/start',
+            { method: 'POST' }
+          );
+          if (cpRes.ok && cpRes.data.redirectUrl) {
+            try {
+              const dest = new URL(cpRes.data.redirectUrl);
+              if (dest.protocol === 'https:' || dest.protocol === 'http:') {
+                window.location.assign(dest.toString());
+                return;
+              }
+            } catch {
+              // Fall back to /verify if redirect URL cannot be parsed
+            }
+          }
+        }
+        onNavigate('verify');
+        return;
+      }
+
+      if (sessionRes.status === 409 && sessionRes.data.activeSession) {
+        setConflictPrompt({
+          requestedPlanId: matchedPlan.id,
+          requestedProvider: chosenProv.id,
+          existing: sessionRes.data.activeSession,
+        });
+        return;
+      }
+
+      setProviderError(sessionRes.data.error || 'Please try again.');
+    }
+  }, [user, onNavigate, readGetKeyIntent]);
 
   useEffect(() => {
     void loadPlans();

@@ -53,6 +53,7 @@ import {
   FortressKeysManagementPanel,
   FortressKeyValidatorPanel,
 } from './FortressKeysPanel';
+import { FortressGetKeyPanel } from './FortressGetKeyPanel';
 import { FortressBotPanel } from './FortressBotPanel';
 import { FortressInvitePanel } from './FortressInvitePanel';
 import { FortressTelegramPanel } from './FortressTelegramPanel';
@@ -110,6 +111,7 @@ const SIDEBAR_ITEMS: Array<{
   { id: 'keys', label: 'Keys', group: 'Licensing', icon: KeyRound },
   { id: 'key-generator', label: 'Key Generator', group: 'Licensing', icon: Sparkles },
   { id: 'key-validator', label: 'Key Validator', group: 'Licensing', icon: ShieldCheck },
+  { id: 'get-key', label: 'Get Key', group: 'Licensing', icon: Link2 },
   { id: 'users', label: 'Users', group: 'Licensing', icon: Users },
   { id: 'verification', label: 'Verification', group: 'Access Flow', icon: Activity },
   { id: 'checkpoints', label: 'Checkpoints', group: 'Access Flow', icon: ListChecks },
@@ -485,6 +487,8 @@ export function FortressConsole({
         return <FortressKeyGeneratorPanel />;
       case 'key-validator':
         return <FortressKeyValidatorPanel />;
+      case 'get-key':
+        return <FortressGetKeyPanel />;
       case 'users':
         return <FortressUsersPanel />;
       case 'verification':

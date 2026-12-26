@@ -24,6 +24,7 @@ export type FortressSection =
   | 'keys'
   | 'key-generator'
   | 'key-validator'
+  | 'get-key'
   | 'users'
   | 'verification'
   | 'checkpoints'
