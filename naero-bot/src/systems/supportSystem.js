@@ -11,7 +11,16 @@ const {
   TextInputBuilder,
   TextInputStyle,
 } = require('discord.js');
-const { BRAND, BUTTON_IDS, CHANNELS, MODAL_IDS, ROLES } = require('../config/constants');
+const {
+  BRAND,
+  BUTTON_IDS,
+  CATEGORIES,
+  CATEGORY_DISPLAY,
+  CATEGORY_LEGACY_NAMES,
+  CHANNELS,
+  MODAL_IDS,
+  ROLES,
+} = require('../config/constants');
 const { auditRepo, configRepo, ticketRepo } = require('../database/repositories');
 const {
   buildBannerPanel,
@@ -360,56 +369,79 @@ async function handleSupportModalSubmit(interaction) {
       dashboardSynced,
     });
 
-    // Notify staff-chat on Discord as well if configured
+    // Notify open-tickets queue (or fall back to staff-chat) on Discord if configured
     const cfg = configRepo.getServerConfig(interaction.guild.id);
-    const staffChannelId = cfg.channels[CHANNELS.STAFF_CHAT];
-    if (staffChannelId) {
-      const staffCh = await interaction.guild.channels.fetch(staffChannelId).catch(() => null);
-      if (staffCh && staffCh.isTextBased()) {
-        await staffCh
-          .send({
-            embeds: [
-              createNaeroEmbed({
-                description: [
-                  `### ${def.buttonLabel}`,
-                  `**${subject}**`,
-                  '',
-                  details.slice(0, 600),
-                  '',
-                  `-# ${ticketCode}  ·  ${def.category}  ·  <@${interaction.user.id}>`,
-                ].join('\n'),
-                color: 0x3c4354,
-                footerText: `${BRAND.name}  ·  Ticket Alert`,
-              }),
-            ],
-          })
-          .catch(() => null);
-      }
-    }
+    const staffRoleIds = [ROLES.OWNER, ROLES.ADMIN, ROLES.MODERATOR]
+      .map((n) => cfg.roles[n])
+      .filter(Boolean);
 
     let ticketChannelMention = null;
     try {
       const botMember = interaction.guild.members.me;
       if (botMember?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
+        await interaction.guild.channels.fetch().catch(() => null);
         const safeCode = ticketCode.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 20) || 'ticket';
-        const ticketsCategory =
+        const ticketLegacyNames = (CATEGORY_LEGACY_NAMES[CATEGORIES.OPEN_TICKETS] || []).map((n) =>
+          n.toLowerCase()
+        );
+        const desiredTicketsCatName =
+          CATEGORY_DISPLAY[CATEGORIES.OPEN_TICKETS] || '┃・🟢・OPEN TICKETS';
+
+        let ticketsCategory =
           (cfg.channels['tickets-category'] &&
             interaction.guild.channels.cache.get(cfg.channels['tickets-category'])) ||
-          interaction.guild.channels.cache.find(
-            (c) =>
-              c.type === ChannelType.GuildCategory &&
-              /ticket/i.test(c.name)
-          ) ||
-          interaction.guild.channels.cache.find(
-            (c) =>
-              c.type === ChannelType.GuildCategory &&
-              /support/i.test(c.name)
-          ) ||
+          interaction.guild.channels.cache.find((c) => {
+            if (c.type !== ChannelType.GuildCategory) return false;
+            const lower = c.name.toLowerCase();
+            return (
+              lower === desiredTicketsCatName.toLowerCase() ||
+              /ticket/i.test(lower) ||
+              ticketLegacyNames.some((legacy) => lower.includes(legacy))
+            );
+          }) ||
           null;
+
+        if (!ticketsCategory) {
+          const catOverwrites = [
+            { id: interaction.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+            {
+              id: interaction.client.user.id,
+              allow: [
+                PermissionFlagsBits.ViewChannel,
+                PermissionFlagsBits.SendMessages,
+                PermissionFlagsBits.ReadMessageHistory,
+                PermissionFlagsBits.ManageChannels,
+                PermissionFlagsBits.AttachFiles,
+              ],
+            },
+            ...staffRoleIds.map((rid) => ({
+              id: rid,
+              allow: [
+                PermissionFlagsBits.ViewChannel,
+                PermissionFlagsBits.SendMessages,
+                PermissionFlagsBits.ReadMessageHistory,
+                PermissionFlagsBits.AttachFiles,
+              ],
+            })),
+          ];
+          ticketsCategory = await interaction.guild.channels
+            .create({
+              name: desiredTicketsCatName,
+              type: ChannelType.GuildCategory,
+              permissionOverwrites: catOverwrites,
+              reason: 'Naero support system: ensure OPEN TICKETS category exists',
+            })
+            .catch(() => null);
+        }
+
+        if (ticketsCategory?.id && cfg.channels['tickets-category'] !== ticketsCategory.id) {
+          configRepo.saveServerConfig(interaction.guild.id, {
+            channels: { ...cfg.channels, 'tickets-category': ticketsCategory.id },
+          });
+          cfg.channels['tickets-category'] = ticketsCategory.id;
+        }
+
         const parentId = ticketsCategory?.id || interaction.channel?.parentId || null;
-        const staffRoleIds = [ROLES.OWNER, ROLES.ADMIN, ROLES.MODERATOR]
-          .map((n) => cfg.roles[n])
-          .filter(Boolean);
 
         const overwrites = [
           { id: interaction.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
@@ -444,7 +476,7 @@ async function handleSupportModalSubmit(interaction) {
         ];
 
         const ticketCh = await interaction.guild.channels.create({
-          name: `ticket-${safeCode}`.slice(0, 90),
+          name: `🟢┃ticket-${safeCode}`.slice(0, 90),
           type: ChannelType.GuildText,
           parent: parentId || undefined,
           topic: `${ticketCode} · ${def.category} · ${interaction.user.tag}`,
@@ -464,7 +496,7 @@ async function handleSupportModalSubmit(interaction) {
           content: `<@${interaction.user.id}>`,
           embeds: [
             createNaeroEmbed({
-              title: `${ticketCode} · ${def.buttonLabel}`,
+              title: `🟢 ${ticketCode} · ${def.buttonLabel}`,
               description: [
                 `**Opened by:** <@${interaction.user.id}>`,
                 `**Category:** \`${def.category}\``,
@@ -483,6 +515,35 @@ async function handleSupportModalSubmit(interaction) {
       }
     } catch (channelErr) {
       logger.warn('SupportSystem', `Could not create private ticket channel: ${channelErr.message}`);
+    }
+
+    const alertChannelId =
+      cfg.channels[CHANNELS.OPEN_TICKETS_QUEUE] || cfg.channels[CHANNELS.STAFF_CHAT];
+    if (alertChannelId) {
+      const alertCh = await interaction.guild.channels.fetch(alertChannelId).catch(() => null);
+      if (alertCh && alertCh.isTextBased()) {
+        await alertCh
+          .send({
+            embeds: [
+              createNaeroEmbed({
+                description: [
+                  `### 🟢 ${def.buttonLabel}`,
+                  `**${subject}**`,
+                  '',
+                  details.slice(0, 600),
+                  ticketChannelMention ? `\n**Channel:** ${ticketChannelMention}` : '',
+                  '',
+                  `-# ${ticketCode}  ·  ${def.category}  ·  <@${interaction.user.id}>`,
+                ]
+                  .filter(Boolean)
+                  .join('\n'),
+                color: 0x3c4354,
+                footerText: `${BRAND.name}  ·  Ticket Alert`,
+              }),
+            ],
+          })
+          .catch(() => null);
+      }
     }
 
     const isBugReport = def.category === 'bug-report';
@@ -619,6 +680,11 @@ async function handleTicketCloseButton(interaction, config) {
     .edit(ticket.owner_id, { SendMessages: false, ViewChannel: true })
     .catch(() => null);
 
+  if (typeof interaction.channel?.setName === 'function') {
+    const safeCode = ticket.ticket_code.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 20) || 'ticket';
+    await interaction.channel.setName(`🔴┃ticket-${safeCode}`.slice(0, 90), 'Naero ticket closed').catch(() => null);
+  }
+
   auditRepo.log('ticket_closed', interaction.user.id, ticket.owner_id, { ticketCode: ticket.ticket_code });
   await interaction.message?.edit({ components: buildTicketControls('closed') }).catch(() => null);
   await interaction.reply({
@@ -652,6 +718,11 @@ async function handleTicketReopenButton(interaction, config) {
   await interaction.channel.permissionOverwrites
     .edit(ticket.owner_id, { SendMessages: true, ViewChannel: true })
     .catch(() => null);
+
+  if (typeof interaction.channel?.setName === 'function') {
+    const safeCode = ticket.ticket_code.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 20) || 'ticket';
+    await interaction.channel.setName(`🟢┃ticket-${safeCode}`.slice(0, 90), 'Naero ticket reopened').catch(() => null);
+  }
 
   auditRepo.log('ticket_reopened', interaction.user.id, ticket.owner_id, { ticketCode: ticket.ticket_code });
   await interaction.message?.edit({ components: buildTicketControls('open') }).catch(() => null);

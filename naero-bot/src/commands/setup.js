@@ -144,19 +144,19 @@ module.exports = {
         {
           name: 'Organized Server Layout',
           value: [
-            `**▸ Information:** ${formatChannelMention(result.channelsMap, CHANNELS.WELCOME)} · ${formatChannelMention(result.channelsMap, CHANNELS.RULES)} · ${formatChannelMention(result.channelsMap, CHANNELS.ANNOUNCEMENTS)} · ${formatChannelMention(result.channelsMap, CHANNELS.FAQ)} · ${formatChannelMention(result.channelsMap, CHANNELS.GOODBYE)}`,
-            `**▸ Verification:** ${formatChannelMention(result.channelsMap, CHANNELS.VERIFY)}`,
-            `**▸ Key & Loader:** ${formatChannelMention(result.channelsMap, CHANNELS.CLAIM_KEY)} · ${formatChannelMention(result.channelsMap, CHANNELS.LOADER_SCRIPTS)} · ${formatChannelMention(result.channelsMap, CHANNELS.SUPPORTED_GAMES)} · ${formatChannelMention(result.channelsMap, CHANNELS.UPDATES)}`,
-            `**▸ Community:** ${formatChannelMention(result.channelsMap, CHANNELS.GENERAL)} · ${formatChannelMention(result.channelsMap, CHANNELS.ENGLISH)} · ${formatChannelMention(result.channelsMap, CHANNELS.SPANISH)} · ${formatChannelMention(result.channelsMap, CHANNELS.RUSSIAN)} · ${formatChannelMention(result.channelsMap, CHANNELS.SHOWCASE)}`,
-            `**▸ Creations:** ${formatChannelMention(result.channelsMap, CHANNELS.MEDIA)} · ${formatChannelMention(result.channelsMap, CHANNELS.SUGGESTIONS)}`,
-            `**▸ YouTube:** ${formatChannelMention(result.channelsMap, CHANNELS.YOUTUBE_UPLOADS)} (auto-post, read-only)`,
-            `**▸ Support Desk:** ${formatChannelMention(result.channelsMap, CHANNELS.SUPPORT)} · ${formatChannelMention(result.channelsMap, CHANNELS.KEY_HELP)} · ${formatChannelMention(result.channelsMap, CHANNELS.SCRIPT_SUPPORT)} · ${formatChannelMention(result.channelsMap, CHANNELS.BUG_REPORTS)} · ${formatChannelMention(result.channelsMap, CHANNELS.GAME_REQUESTS)}`,
-            `**▸ Tickets:** Private active ticket channels`,
+            `**┃・📌・Info & Rules:** ${formatChannelMention(result.channelsMap, CHANNELS.WELCOME)} · ${formatChannelMention(result.channelsMap, CHANNELS.RULES)} · ${formatChannelMention(result.channelsMap, CHANNELS.ANNOUNCEMENTS)} · ${formatChannelMention(result.channelsMap, CHANNELS.FAQ)} · ${formatChannelMention(result.channelsMap, CHANNELS.GOODBYE)}`,
+            `**┃・🛡️・Verification:** ${formatChannelMention(result.channelsMap, CHANNELS.VERIFY)}`,
+            `**┃・🔑・Key & Loader:** ${formatChannelMention(result.channelsMap, CHANNELS.CLAIM_KEY)} · ${formatChannelMention(result.channelsMap, CHANNELS.LOADER_SCRIPTS)} · ${formatChannelMention(result.channelsMap, CHANNELS.SUPPORTED_GAMES)} · ${formatChannelMention(result.channelsMap, CHANNELS.UPDATES)}`,
+            `**┃・💬・Community:** ${formatChannelMention(result.channelsMap, CHANNELS.GENERAL)} · ${formatChannelMention(result.channelsMap, CHANNELS.ENGLISH)} · ${formatChannelMention(result.channelsMap, CHANNELS.SPANISH)} · ${formatChannelMention(result.channelsMap, CHANNELS.RUSSIAN)} · ${formatChannelMention(result.channelsMap, CHANNELS.SHOWCASE)}`,
+            `**┃・🎨・Creations:** ${formatChannelMention(result.channelsMap, CHANNELS.MEDIA)} · ${formatChannelMention(result.channelsMap, CHANNELS.SUGGESTIONS)}`,
+            `**┃・📺・YouTube:** ${formatChannelMention(result.channelsMap, CHANNELS.YOUTUBE_UPLOADS)} (auto-post, read-only)`,
+            `**┃・🎧・Support Desk:** ${formatChannelMention(result.channelsMap, CHANNELS.SUPPORT)} · ${formatChannelMention(result.channelsMap, CHANNELS.KEY_HELP)} · ${formatChannelMention(result.channelsMap, CHANNELS.SCRIPT_SUPPORT)} · ${formatChannelMention(result.channelsMap, CHANNELS.BUG_REPORTS)} · ${formatChannelMention(result.channelsMap, CHANNELS.GAME_REQUESTS)}`,
+            `**┃・🟢・Open Tickets:** ${formatChannelMention(result.channelsMap, CHANNELS.OPEN_TICKETS_QUEUE)} + private \`🟢┃ticket-*\` channels`,
           ].join('\n'),
           inline: false,
         },
         {
-          name: '▸ Staff HQ',
+          name: '╰・🔒・Staff HQ & Logs',
           value: [
             formatChannelMention(result.channelsMap, CHANNELS.STAFF_CHAT),
             formatChannelMention(result.channelsMap, CHANNELS.BOT_COMMANDS),

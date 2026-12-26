@@ -132,7 +132,7 @@ async function ensureStatsVoiceChannels(
   const savedCfg = configRepo.getServerConfig(guild.id);
   const overwrites = buildStatsOverwrites(guild, rolesMap || savedCfg.roles || {});
   const targetNames = getStatsChannelNames(guild);
-  const categoryName = CATEGORY_DISPLAY[CATEGORIES.SERVER_STATS] || '▸ 📊  SERVER STATS';
+  const categoryName = CATEGORY_DISPLAY[CATEGORIES.SERVER_STATS] || '╭・📊・SERVER STATS';
 
   const createdItems = [];
   const upgradedItems = [];

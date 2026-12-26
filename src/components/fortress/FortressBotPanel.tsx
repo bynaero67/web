@@ -421,7 +421,7 @@ const SERVER_LAYOUT_BLUEPRINT: Array<{
   channels: Array<{ name: string; tag?: string; isVoice?: boolean }>;
 }> = [
   {
-    category: '▸ 📊  SERVER STATS',
+    category: '╭・📊・SERVER STATS',
     access: 'Locked Voice',
     channels: [
       { name: '🟢┃Hub: Online', tag: 'Live', isVoice: true },
@@ -431,7 +431,7 @@ const SERVER_LAYOUT_BLUEPRINT: Array<{
     ],
   },
   {
-    category: '▸ 📌  INFORMATION',
+    category: '┃・📌・INFO & RULES',
     access: 'Read-Only',
     channels: [
       { name: '👋┃welcome', tag: 'Cards' },
@@ -442,12 +442,12 @@ const SERVER_LAYOUT_BLUEPRINT: Array<{
     ],
   },
   {
-    category: '▸ 🛡️  VERIFICATION',
+    category: '┃・🛡️・VERIFICATION',
     access: 'Read-Only',
     channels: [{ name: '✅┃verify', tag: 'Panel' }],
   },
   {
-    category: '▸ 🔑  KEY & LOADER',
+    category: '┃・🔑・KEY & LOADER',
     access: 'Read-Only',
     channels: [
       { name: '🗝️┃get-key', tag: 'Panel' },
@@ -458,7 +458,7 @@ const SERVER_LAYOUT_BLUEPRINT: Array<{
     ],
   },
   {
-    category: '▸ 💬  COMMUNITY',
+    category: '┃・💬・COMMUNITY',
     access: 'Chat Enabled',
     channels: [
       { name: '💬┃general' },
@@ -469,7 +469,7 @@ const SERVER_LAYOUT_BLUEPRINT: Array<{
     ],
   },
   {
-    category: '▸ 🎨  CREATIONS',
+    category: '┃・🎨・CREATIONS',
     access: 'Chat Enabled',
     channels: [
       { name: '🖼️┃media', tag: 'Forum' },
@@ -477,14 +477,14 @@ const SERVER_LAYOUT_BLUEPRINT: Array<{
     ],
   },
   {
-    category: '▸ 📺  YOUTUBE',
+    category: '┃・📺・YOUTUBE',
     access: 'Read-Only',
     channels: [
       { name: '📺┃youtube-uploads', tag: 'Auto-Post' },
     ],
   },
   {
-    category: '▸ 🎧  SUPPORT',
+    category: '┃・🎧・SUPPORT DESK',
     access: 'Read-Only Panels',
     channels: [
       { name: '🎧┃support', tag: 'Panel' },
@@ -495,12 +495,15 @@ const SERVER_LAYOUT_BLUEPRINT: Array<{
     ],
   },
   {
-    category: '▸ 🎫  TICKETS',
-    access: 'Private',
-    channels: [{ name: 'ticket-*', tag: 'Dynamic' }],
+    category: '┃・🟢・OPEN TICKETS',
+    access: 'Staff + Owner',
+    channels: [
+      { name: '🎫┃open-tickets', tag: 'Queue' },
+      { name: '🟢┃ticket-*', tag: 'Dynamic' },
+    ],
   },
   {
-    category: '▸ 🔊  VOICE CHANNELS',
+    category: '┃・🔊・VOICE LOUNGE',
     access: 'Verified Voice',
     channels: [
       { name: '🔊┃General VC', isVoice: true },
@@ -510,7 +513,7 @@ const SERVER_LAYOUT_BLUEPRINT: Array<{
     ],
   },
   {
-    category: '▸ 🔒  STAFF HQ & LOGS',
+    category: '╰・🔒・STAFF HQ & LOGS',
     access: 'Staff / Admin',
     channels: [
       { name: '🛡️┃staff-chat' },
@@ -2299,9 +2302,9 @@ export function FortressBotPanel() {
               </div>
               <div className="py-3 flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-xs font-medium text-white">Dedicated Support &amp; Tickets Categories</p>
+                  <p className="text-xs font-medium text-white">Dedicated Support Desk &amp; Open Tickets Categories</p>
                   <p className="text-[11px] text-[#666A73]">
-                    Creates <span className="font-mono text-[#D8D8D5]">SUPPORT</span> (#support, #key-help, #script-support, #bug-reports, #game-requests) and private <span className="font-mono text-[#D8D8D5]">TICKETS</span>.
+                    Creates <span className="font-mono text-[#D8D8D5]">SUPPORT DESK</span> (#support, #key-help, #script-support, #bug-reports, #game-requests) and private <span className="font-mono text-[#D8D8D5]">OPEN TICKETS</span> (#open-tickets queue + 🟢/🔴 ticket-* channels).
                   </p>
                 </div>
                 <Switch
@@ -2546,58 +2549,58 @@ export function FortressBotPanel() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                 {rebuilderDraft.includeStatsChannels !== false && (
                   <div className="rounded-none bg-[#141518] border border-[#24262B] p-2.5">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">SERVER STATS</p>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">╭・📊・SERVER STATS</p>
                     <p className="text-[#92949A] font-mono text-[10px] mt-1">Hub · Members · Online · Boosts</p>
                   </div>
                 )}
                 <div className="rounded-none bg-[#141518] border border-[#24262B] p-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">INFORMATION</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">┃・📌・INFO &amp; RULES</p>
                   <p className="text-[#92949A] font-mono text-[10px] mt-1">welcome · rules · announcements · faq · goodbye</p>
                 </div>
                 <div className="rounded-none bg-[#141518] border border-[#24262B] p-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">VERIFICATION</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">┃・🛡️・VERIFICATION</p>
                   <p className="text-[#92949A] font-mono text-[10px] mt-1">verify</p>
                 </div>
                 <div className="rounded-none bg-[#141518] border border-[#24262B] p-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">KEY &amp; LOADER</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">┃・🔑・KEY &amp; LOADER</p>
                   <p className="text-[#92949A] font-mono text-[10px] mt-1">claim-a-key · loader · games · updates</p>
                 </div>
                 <div className="rounded-none bg-[#141518] border border-[#24262B] p-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">COMMUNITY</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">┃・💬・COMMUNITY</p>
                   <p className="text-[#92949A] font-mono text-[10px] mt-1">general · 🏴󠁧󠁢󠁥󠁮󠁧󠁿 english · spanish · 🇷🇺 russian · showcase</p>
                 </div>
                 {rebuilderDraft.includeCreationsCategory !== false && (
                   <div className="rounded-none bg-[#141518] border border-[#383B42] p-2.5">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">CREATIONS</p>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">┃・🎨・CREATIONS</p>
                     <p className="text-[#92949A] font-mono text-[10px] mt-1">media (Forum) · suggestions</p>
                   </div>
                 )}
                 {rebuilderDraft.includeYoutubeCategory !== false && (
                   <div className="rounded-none bg-[#141518] border border-[#B51F32]/70 p-2.5">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">YOUTUBE (READ-ONLY)</p>
-                    <p className="text-[#92949A] font-mono text-[10px] mt-1">youtube-uploads (auto-post)</p>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">┃・📺・YOUTUBE</p>
+                    <p className="text-[#92949A] font-mono text-[10px] mt-1">youtube-uploads (auto-post, read-only)</p>
                   </div>
                 )}
                 {rebuilderDraft.includeSupportCategory !== false && (
                   <>
                     <div className="rounded-none bg-[#141518] border border-[#801C2B] p-2.5">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">SUPPORT</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">┃・🎧・SUPPORT DESK</p>
                       <p className="text-[#92949A] font-mono text-[10px] mt-1">support · key-help · script-support · bug-reports · game-requests</p>
                     </div>
-                    <div className="rounded-none bg-[#141518] border border-[#801C2B]/70 p-2.5">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">TICKETS (PRIVATE)</p>
-                      <p className="text-[#92949A] font-mono text-[10px] mt-1">Active ticket-* channels organized here</p>
+                    <div className="rounded-none bg-[#141518] border border-[#22C55E]/40 p-2.5">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">┃・🟢・OPEN TICKETS</p>
+                      <p className="text-[#92949A] font-mono text-[10px] mt-1">🎫 open-tickets queue · 🟢/🔴 ticket-* channels</p>
                     </div>
                   </>
                 )}
                 {rebuilderDraft.includeVoiceChannels !== false && (
                   <div className="rounded-none bg-[#141518] border border-[#383B42] p-2.5">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#D8D8D5]">VOICE CHANNELS</p>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#D8D8D5]">┃・🔊・VOICE LOUNGE</p>
                     <p className="text-[#92949A] font-mono text-[10px] mt-1">General · Scripting · Gaming · Support Waiting</p>
                   </div>
                 )}
                 <div className="rounded-none bg-[#141518] border border-[#24262B] p-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">STAFF HQ &amp; LOGS</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F2F1ED]">╰・🔒・STAFF HQ &amp; LOGS</p>
                   <p className="text-[#92949A] font-mono text-[10px] mt-1">staff · bot-cmds · keys · verify-logs · mod-logs · transcripts</p>
                 </div>
               </div>
@@ -3016,7 +3019,7 @@ export function FortressBotPanel() {
                     Organized Server Layout Blueprint
                   </h3>
                   <p className="text-xs text-[#666A73] mt-0.5">
-                    11 ordered categories · 29 text/forum channels, 4 live status counters &amp; 4 voice rooms · existing legacy names upgrade in place.
+                    11 ordered categories · 30 text/forum channels, 4 live status counters &amp; 4 voice rooms · existing legacy names upgrade in place.
                   </p>
                 </div>
                 <span className="font-mono text-[11px] text-[#D8D8D5]">
@@ -3026,11 +3029,11 @@ export function FortressBotPanel() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
                 {SERVER_LAYOUT_BLUEPRINT.filter((group) => {
-                  if (rebuilderDraft.includeStatsChannels === false && group.category === '▸ 📊  SERVER STATS') return false;
-                  if (rebuilderDraft.includeCreationsCategory === false && group.category === '▸ 🎨  CREATIONS') return false;
-                  if (rebuilderDraft.includeYoutubeCategory === false && group.category === '▸ 📺  YOUTUBE') return false;
-                  if (rebuilderDraft.includeSupportCategory === false && (group.category === '▸ 🎧  SUPPORT' || group.category === '▸ 🎫  TICKETS')) return false;
-                  if (rebuilderDraft.includeVoiceChannels === false && group.category === '▸ 🔊  VOICE CHANNELS') return false;
+                  if (rebuilderDraft.includeStatsChannels === false && group.category === '╭・📊・SERVER STATS') return false;
+                  if (rebuilderDraft.includeCreationsCategory === false && group.category === '┃・🎨・CREATIONS') return false;
+                  if (rebuilderDraft.includeYoutubeCategory === false && group.category === '┃・📺・YOUTUBE') return false;
+                  if (rebuilderDraft.includeSupportCategory === false && (group.category === '┃・🎧・SUPPORT DESK' || group.category === '┃・🟢・OPEN TICKETS')) return false;
+                  if (rebuilderDraft.includeVoiceChannels === false && group.category === '┃・🔊・VOICE LOUNGE') return false;
                   return true;
                 }).map((group) => (
                   <div

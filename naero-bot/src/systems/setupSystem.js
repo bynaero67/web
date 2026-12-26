@@ -123,8 +123,8 @@ function buildRoleDefsAscending(ownerRoleName) {
 function stripChannelDecoration(name) {
   return String(name || '')
     .toLowerCase()
-    .replace(/^[▸╔═╭╰─•·\s]+/u, '')
-    .replace(/[═╮╯─\s]+$/u, '')
+    .replace(/^[▸╔═╭╰─•·・│┃|\-\s]+/u, '')
+    .replace(/[═╮╯─・│┃|\s]+$/u, '')
     .replace(/^[^a-z0-9]*[・│┃|\-]+\s*/u, '')
     .replace(/^[^a-z0-9]+/u, '')
     .replace(/\s+/g, ' ')
@@ -1619,7 +1619,9 @@ async function runAutomatedSetup(guild, options = {}) {
             category: CATEGORIES.OPEN_TICKETS,
             overwrites: staffOverwrites,
             saveCategoryKey: 'tickets-category',
-            channels: [],
+            channels: [
+              { slug: CHANNELS.OPEN_TICKETS_QUEUE, overwrites: staffOverwrites },
+            ],
           },
         ]
       : []),
@@ -1750,13 +1752,14 @@ async function runAutomatedSetup(guild, options = {}) {
     }
   }
 
-  // Re-home any stray open ticket-* text channels into the dedicated TICKETS category (non-wipe mode)
-  if (!wipeBeforeRebuild && !addMissingOnly && includeSupportCategory && channelsMap['tickets-category']) {
+  // Re-home any stray open ticket-* text channels (including status-emoji-prefixed ones) into the dedicated OPEN TICKETS category
+  if (!wipeBeforeRebuild && includeSupportCategory && channelsMap['tickets-category']) {
     const ticketsCatId = channelsMap['tickets-category'];
     const managedIds = new Set(Object.values(channelsMap));
     for (const ch of guild.channels.cache.values()) {
       if (ch.type !== ChannelType.GuildText || managedIds.has(ch.id)) continue;
-      if (/^ticket-/i.test(ch.name) && ch.parentId !== ticketsCatId) {
+      const cleanName = stripChannelDecoration(ch.name);
+      if (/^ticket-/i.test(cleanName) && ch.parentId !== ticketsCatId) {
         await ch
           .setParent(ticketsCatId, { lockPermissions: false, reason: 'Naero server rebuilder: organize open ticket' })
           .catch(() => null);
