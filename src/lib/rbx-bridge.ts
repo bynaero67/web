@@ -314,17 +314,22 @@ export async function disconnectBridgeSessionById(
   return { ok: true, session };
 }
 
-export async function verifyMcpBearerToken(req: Request): Promise<boolean> {
+export async function verifyMcpTokenPlain(provided: string): Promise<boolean> {
+  const clean = provided.trim();
+  if (!clean || clean.length < 16) return false;
   const storedHash = await fortressStore
     .getUnsealedIntegrationSecret(INTEGRATION_KEY, MCP_TOKEN_HASH_NAME)
     .catch(() => null);
   if (!storedHash) return false;
+  return safeEqualHex(sha256Hex(clean), storedHash);
+}
+
+export async function verifyMcpBearerToken(req: Request): Promise<boolean> {
   const authHeader = String(req.headers.authorization || '').trim();
   const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
   const headerKey = String(req.headers['x-mcp-token'] || '').trim();
   const provided = bearer || headerKey;
-  if (!provided || provided.length < 16) return false;
-  return safeEqualHex(sha256Hex(provided), storedHash);
+  return verifyMcpTokenPlain(provided);
 }
 
 const DEFAULT_CONFIG: RbxBridgeConfig = {

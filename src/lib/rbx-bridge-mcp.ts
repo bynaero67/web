@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { createRateLimiter } from './auth.ts';
+import { createRateLimiter, getAuthBaseUrl } from './auth.ts';
+import { verifyMcpOAuthAccessToken } from './mcp-oauth.ts';
 import {
   disconnectBridgeSessionById,
   enqueueBridgeCommand,
@@ -376,12 +377,20 @@ export function createMcpRouter(): Router {
 
   router.post('/mcp', mcpLimiter, async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    const authorized = await verifyMcpBearerToken(req);
-    if (!authorized) {
+    const authHeader = String(req.headers.authorization || '').trim();
+    const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    const oauthValid = bearer ? verifyMcpOAuthAccessToken(bearer) : false;
+    const staticValid = oauthValid ? false : await verifyMcpBearerToken(req);
+    if (!oauthValid && !staticValid) {
+      const issuer = getAuthBaseUrl(req).replace(/\/+$/, '');
+      res.setHeader(
+        'WWW-Authenticate',
+        `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource", scope="rbx:bridge"`
+      );
       res.status(401).json({
         jsonrpc: '2.0',
         id: null,
-        error: { code: -32001, message: 'Unauthorized: provide a valid MCP bearer token.' },
+        error: { code: -32001, message: 'Unauthorized: provide a valid MCP bearer or OAuth token.' },
       });
       return;
     }

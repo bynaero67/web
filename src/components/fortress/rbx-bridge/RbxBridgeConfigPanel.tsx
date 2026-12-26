@@ -505,7 +505,7 @@ export function RbxBridgeConfigPanel() {
               <span>MCP Server Access (ChatGPT / AI Clients)</span>
             </h2>
             <p className="mt-0.5 text-xs text-[#747A87]">
-              Streamable HTTP MCP endpoint for sending commands, checking sessions, and reading logs. Token hash only is stored server-side.
+              Supports OAuth auto-discovery (ChatGPT prompts for your MCP token) and direct Bearer token auth. Only a SHA-256 hash is stored server-side.
             </p>
           </div>
           <Button
