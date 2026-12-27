@@ -80,6 +80,7 @@ import {
   stopHostedTelegramBot,
 } from './src/lib/telegram-host.ts';
 import { obfuscateWithCipher } from './src/lib/cipher-obfuscator.ts';
+import { obfuscateLuau } from './src/lib/obfuscator/engine.ts';
 import { sendPasswordResetEmail, sendVerificationOtpEmail } from './src/lib/email.ts';
 import { createFortressAdminRouter, createPublicAccessRouter } from './src/lib/fortress-routes.ts';
 import { createPublicRbxBridgeRouter } from './src/lib/rbx-bridge.ts';
@@ -616,30 +617,58 @@ app.use('/api', createMcpRouter());
 app.use('/api/fortress', createFortressAdminRouter());
 app.use('/api/pastes', createPastebinRouter());
 
-const hostedObfuscatedCache = new Map<string, { payload: string; byteLength: number }>();
+const hostedObfuscatedCache = new Map<
+  string,
+  { payload: string; byteLength: number; mode: 'ast-direct-extreme' | 'envelope-fallback' }
+>();
 const HOSTED_OBF_CACHE_MAX_BYTES = 48 * 1024 * 1024;
 let hostedObfCacheBytes = 0;
 
-function getHostedObfuscatedPayload(script: {
-  id: string;
-  checksum: string;
+function getCachedDirectAstPayload(input: {
+  cacheKey: string;
+  version: string;
   content: string;
-}): { payload: string; byteLength: number } {
-  const cacheKey = `${script.id}:${script.checksum}`;
-  const cached = hostedObfuscatedCache.get(cacheKey);
+}): { payload: string; byteLength: number; mode: 'ast-direct-extreme' | 'envelope-fallback' } {
+  const cached = hostedObfuscatedCache.get(input.cacheKey);
   if (cached) {
-    hostedObfuscatedCache.delete(cacheKey);
-    hostedObfuscatedCache.set(cacheKey, cached);
+    hostedObfuscatedCache.delete(input.cacheKey);
+    hostedObfuscatedCache.set(input.cacheKey, cached);
     return cached;
   }
 
-  const result = obfuscateWithCipher(script.content, {
-    preset: 'extreme',
-    version: script.checksum.slice(0, 8),
-    robloxGuard: true,
-    includeAsciiBanner: true,
-  });
-  const payload = result.code;
+  let payload: string;
+  let mode: 'ast-direct-extreme' | 'envelope-fallback' = 'ast-direct-extreme';
+  try {
+    // Pre-obfuscate to direct Luau AST (zero loadstring) so hooking loadstring/load cannot dump plaintext source.
+    const astResult = obfuscateLuau(input.content, {
+      profile: 'extreme',
+      runtimeMode: 'ast_direct',
+      integrityMode: 'standard',
+      version: input.version,
+      robloxGuard: true,
+      transforms: {
+        cipherEnvelope: false,
+      },
+      banner: {
+        enabled: true,
+        style: 'minimal',
+        colorMode: 'monochrome',
+        includeMetadata: false,
+      },
+    });
+    payload = astResult.code;
+  } catch {
+    // Fallback strictly to cipher envelope if input contains syntax the AST parser skips — never return plaintext.
+    const wrapped = obfuscateWithCipher(input.content, {
+      preset: 'extreme',
+      version: input.version,
+      robloxGuard: true,
+      includeAsciiBanner: false,
+    });
+    payload = wrapped.code;
+    mode = 'envelope-fallback';
+  }
+
   const byteLength = Buffer.byteLength(payload, 'utf8');
 
   if (byteLength <= HOSTED_OBF_CACHE_MAX_BYTES) {
@@ -653,11 +682,23 @@ function getHostedObfuscatedPayload(script: {
       hostedObfuscatedCache.delete(oldestKey);
       if (oldest) hostedObfCacheBytes -= oldest.byteLength;
     }
-    hostedObfuscatedCache.set(cacheKey, { payload, byteLength });
+    hostedObfuscatedCache.set(input.cacheKey, { payload, byteLength, mode });
     hostedObfCacheBytes += byteLength;
   }
 
-  return { payload, byteLength };
+  return { payload, byteLength, mode };
+}
+
+function getHostedObfuscatedPayload(script: {
+  id: string;
+  checksum: string;
+  content: string;
+}): { payload: string; byteLength: number; mode: 'ast-direct-extreme' | 'envelope-fallback' } {
+  return getCachedDirectAstPayload({
+    cacheKey: `hosted:${script.id}:${script.checksum}`,
+    version: script.checksum.slice(0, 8),
+    content: script.content,
+  });
 }
 
 // Public raw Lua / text hosting endpoint (serves custom slugs from Fortress HOSTING tab)
@@ -739,6 +780,7 @@ app.all(['/raw/:slug', '/api/raw/:slug'], async (req, res) => {
     }
 
     if (script.isProtected) {
+      res.removeHeader('Access-Control-Allow-Origin');
       res.setHeader('X-Frame-Options', 'DENY');
       res.setHeader('Vary', 'User-Agent, Accept');
       const verdict = classifyLoaderRequest(req);
@@ -785,7 +827,7 @@ app.all(['/raw/:slug', '/api/raw/:slug'], async (req, res) => {
       const obf = getHostedObfuscatedPayload(script);
       payload = obf.payload;
       byteLength = obf.byteLength;
-      res.setHeader('X-Naero-Protected', 'cipher-extreme');
+      res.setHeader('X-Naero-Protected', obf.mode);
     }
 
     if (req.method === 'GET') {
@@ -804,11 +846,13 @@ app.all(['/raw/:slug', '/api/raw/:slug'], async (req, res) => {
 
 // Official Naero protected loader endpoint (serves Railway/Postgres + Supabase REST/Edge server-side)
 app.all(['/api/loader', '/api/loader.lua'], async (req, res) => {
-  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Naero-Key, X-Naero-Executor');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Naero-Key, X-Naero-User-Id, X-Naero-Loader-Version, X-Naero-Executor');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
   res.setHeader('Vary', 'User-Agent, Accept');
 
   if (req.method === 'OPTIONS') {
@@ -825,7 +869,7 @@ app.all(['/api/loader', '/api/loader.lua'], async (req, res) => {
         : Promise.resolve({
             id: 'default',
             publicEndpoint: 'https://naero.cyou/api/loader',
-            requireValidKey: false,
+            requireValidKey: true,
             autoObfuscate: true,
             minLoaderVersion: '1.0.0',
             contentType: 'text/plain',
@@ -940,9 +984,17 @@ app.all(['/api/loader', '/api/loader.lua'], async (req, res) => {
     if (res.headersSent) return;
 
     const providedKey =
-      (typeof req.query.key === 'string' && req.query.key) ||
-      (req.headers['x-naero-key'] as string) ||
+      (typeof req.headers['x-naero-key'] === 'string' && req.headers['x-naero-key'].trim()) ||
+      (typeof req.query.key === 'string' && req.query.key.trim()) ||
       '';
+    const providedUserId =
+      typeof req.headers['x-naero-user-id'] === 'string'
+        ? req.headers['x-naero-user-id'].trim().slice(0, 64)
+        : undefined;
+    const providedLoaderVersion =
+      typeof req.headers['x-naero-loader-version'] === 'string'
+        ? req.headers['x-naero-loader-version'].trim().slice(0, 32)
+        : undefined;
 
     if (effectiveSettings.requireValidKey) {
       if (!providedKey) {
@@ -953,12 +1005,19 @@ app.all(['/api/loader', '/api/loader.lua'], async (req, res) => {
             metadata: { reason: 'key_required' },
           })
           .catch(() => {});
-        res.status(401).type('text/plain').send('-- Naero Loader: valid license key required\nreturn nil\n');
+        res
+          .status(401)
+          .type('text/plain')
+          .set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+          .set('Pragma', 'no-cache')
+          .send('-- Naero Loader: valid license key required\nreturn nil\n');
         return;
       }
       const check = await fortressStore.validateLuaKey({
         rawKey: providedKey,
-        consumeUse: req.query.format !== 'version' && req.query.format !== 'update',
+        userId: providedUserId,
+        loaderVersion: providedLoaderVersion,
+        consumeUse: req.query.format !== 'version',
       });
       if (!check.valid) {
         await fortressStore
@@ -968,117 +1027,77 @@ app.all(['/api/loader', '/api/loader.lua'], async (req, res) => {
             metadata: { reason: check.status },
           })
           .catch(() => {});
-        res.status(403).type('text/plain').send(`-- Naero Loader: ${check.status}\nreturn nil\n`);
+        res
+          .status(403)
+          .type('text/plain')
+          .set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+          .set('Pragma', 'no-cache')
+          .send(`-- Naero Loader: ${check.status}\nreturn nil\n`);
         return;
       }
     }
 
     const version = publishedVersion || '1.0.0';
+    const protectionKey = `loader:${version}:${effectiveChecksum || sha256Hex(effectiveCode).slice(0, 16)}`;
 
-    // Existing executor sessions poll these lightweight endpoints for newly published code.
+    // Existing executor sessions poll this lightweight endpoint for published version metadata.
     if (req.query.format === 'version') {
       recordLoaderHeartbeat(req, providedKey || undefined);
       res
         .status(200)
         .type('application/json')
         .set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
-        .json({ version, checksum: effectiveChecksum });
-      return;
-    }
-    if (req.query.format === 'update') {
-      recordLoaderHeartbeat(req, providedKey || undefined);
-      const updateSource =
-        effectiveCode ||
-        `-- Naero Unified Loader (${displayEndpoint})\nlocal Naero = { Version = "${version}", Endpoint = "${fullEndpoint}" }\nreturn Naero\n`;
-      const updatePayload =
-        effectiveSettings.autoObfuscate !== false
-          ? obfuscateWithCipher(updateSource, { preset: 'extreme', version, robloxGuard: true }).code
-          : updateSource;
-      res
-        .status(200)
-        .type(effectiveSettings.contentType || 'text/plain')
-        .set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
         .set('Pragma', 'no-cache')
-        .set('X-Naero-Version', version)
-        .send(updatePayload);
+        .json({ version, checksum: effectiveChecksum });
       return;
     }
 
     let payload = '';
     let sourceLabel = 'database';
+    let protectionMode: 'ast-direct-extreme' | 'envelope-fallback' | 'raw' = 'raw';
 
     if (!effectiveCode && edgeUrl) {
       const relayed = await relayPublishedLoaderFromEdge({ providedKey: providedKey || undefined });
       if (relayed.ok && relayed.code) {
         payload = relayed.code;
         sourceLabel = 'supabase_edge_relay';
+        protectionMode = effectiveSettings.autoObfuscate !== false ? 'ast-direct-extreme' : 'raw';
       }
     }
 
     if (!payload) {
       const rawCode =
         effectiveCode ||
-        `-- Naero Unified Loader (${displayEndpoint})\nlocal Naero = { Version = "${version}", Endpoint = "${fullEndpoint}" }\nreturn Naero\n`;
-      payload =
-        effectiveSettings.autoObfuscate !== false
-          ? obfuscateWithCipher(rawCode, { preset: 'extreme', version, robloxGuard: true }).code
-          : rawCode;
+        `return false, "no_published_loader"\n`;
+      if (effectiveSettings.autoObfuscate !== false) {
+        const built = getCachedDirectAstPayload({
+          cacheKey: protectionKey,
+          version,
+          content: rawCode,
+        });
+        payload = built.payload;
+        protectionMode = built.mode;
+      } else {
+        payload = rawCode;
+        protectionMode = 'raw';
+      }
       if (supaRemote?.version?.code && !localPublished?.code) {
         sourceLabel = 'supabase_rest';
       }
     }
 
-    // The bootstrap keeps running sessions subscribed to published loader versions.
-    // Re-executing a new version is intentionally isolated in a task so the polling loop survives.
-    const liveFwdHost =
-      (typeof req.headers['x-forwarded-host'] === 'string'
-        ? req.headers['x-forwarded-host'].split(',')[0].trim()
-        : '') || req.get('host') || '';
-    const liveFwdProto =
-      typeof req.headers['x-forwarded-proto'] === 'string'
-        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
-        : req.protocol || 'https';
-    const liveEndpoint = liveFwdHost
-      ? `${liveFwdProto === 'http' ? 'http' : 'https'}://${liveFwdHost}${req.path}`
-      : fullEndpoint;
-    const liveKeySuffix = providedKey ? '&key=' + encodeURIComponent(providedKey) : '';
-    const luaQuote = (value: string) => JSON.stringify(value);
-    const liveBootstrap = [
-      '-- Naero live loader bootstrap · published v' + version,
-      'local __naeroHttp = game:GetService("HttpService")',
-      'local __naeroEndpoint = ' + luaQuote(liveEndpoint),
-      'local __naeroVersion = ' + luaQuote(version),
-      'local __naeroChecksum = ' + luaQuote(effectiveChecksum || ''),
-      'local __naeroKey = ' + luaQuote(liveKeySuffix),
-      'local function __naeroRun(__source)',
-      '  local __fn, __err = (loadstring or load)(__source)',
-      '  if not __fn then warn("[Naero] Update compile failed: " .. tostring(__err)); return false end',
-      '  task.spawn(function() local __ok, __runErr = pcall(__fn); if not __ok then warn("[Naero] Loader runtime error: " .. tostring(__runErr)) end end)',
-      '  return true',
-      'end',
-      '__naeroRun(' + luaQuote(payload) + ')',
-      'if not _G.__NAERO_LIVE_UPDATE_RUNNING then',
-      '  _G.__NAERO_LIVE_UPDATE_RUNNING = true',
-      '  task.spawn(function()',
-      '    while task.wait(2) do',
-      '      local __ok, __body = pcall(function() return game:HttpGet(__naeroEndpoint .. "?format=version" .. __naeroKey) end)',
-      '      if __ok then',
-      '        local __decodedOk, __data = pcall(function() return __naeroHttp:JSONDecode(__body) end)',
-      '        if __decodedOk and type(__data) == "table" and type(__data.version) == "string" and #__data.version > 0 and #__data.version <= 64 and (__data.version ~= __naeroVersion or (type(__data.checksum) == "string" and __data.checksum or "") ~= __naeroChecksum) then',
-      '          local __updateOk, __update = pcall(function() return game:HttpGet(__naeroEndpoint .. "?format=update" .. __naeroKey) end)',
-      '          if __updateOk and type(__update) == "string" and #__update > 0 and #__update < 67108864 then',
-      '            if __naeroRun(__update) then __naeroVersion = __data.version; __naeroChecksum = (type(__data.checksum) == "string" and __data.checksum) or ""; print("[Naero] Live updated to v" .. __naeroVersion) end',
-      '          end',
-      '        end',
-      '      end',
-      '    end',
-      '  end)',
-      'end',
-    ].join('\n');
-    payload =
-      effectiveSettings.autoObfuscate !== false
-        ? obfuscateWithCipher(liveBootstrap, { preset: 'extreme', version, robloxGuard: true }).code
-        : liveBootstrap;
+    if (req.query.format === 'update') {
+      recordLoaderHeartbeat(req, providedKey || undefined);
+      res
+        .status(200)
+        .type(effectiveSettings.contentType || 'text/plain')
+        .set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+        .set('Pragma', 'no-cache')
+        .set('X-Naero-Version', version)
+        .set('X-Naero-Protected', protectionMode)
+        .send(payload);
+      return;
+    }
 
     recordLoaderHeartbeat(req, providedKey || undefined);
 
@@ -1090,7 +1109,7 @@ app.all(['/api/loader', '/api/loader.lua'], async (req, res) => {
           format: 'lua',
           version,
           source: sourceLabel,
-          protected: effectiveSettings.autoObfuscate !== false ? 'cipher-extreme' : 'raw',
+          protected: protectionMode,
         },
       })
       .catch(() => {});
@@ -1112,7 +1131,7 @@ app.all(['/api/loader', '/api/loader.lua'], async (req, res) => {
       .set('Pragma', 'no-cache')
       .set('X-Naero-Version', version)
       .set('X-Naero-Source', sourceLabel)
-      .set('X-Naero-Protected', effectiveSettings.autoObfuscate !== false ? 'cipher-extreme' : 'raw')
+      .set('X-Naero-Protected', protectionMode)
       .set('X-Naero-Integrity', payloadSha256)
       .set('X-Naero-Signature', deliveryManifest.signature)
       .send(payload);
@@ -1123,8 +1142,14 @@ app.all(['/api/loader', '/api/loader.lua'], async (req, res) => {
         eventType: 'loader_request_fail',
         statusCode: 500,
         metadata: { reason: 'internal_error' },
-      })      .catch(() => {});
-    res.status(500).type('text/plain').send('-- Naero Loader unavailable\nreturn nil\n');
+      })
+      .catch(() => {});
+    res
+      .status(500)
+      .type('text/plain')
+      .set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+      .set('Pragma', 'no-cache')
+      .send('-- Naero Loader unavailable\nreturn nil\n');
   }
 });
 
@@ -1141,7 +1166,7 @@ app.get('/api/loader/manifest', async (req, res) => {
         : Promise.resolve({
             id: 'default',
             publicEndpoint: 'https://naero.cyou/api/loader',
-            requireValidKey: false,
+            requireValidKey: true,
             autoObfuscate: true,
             minLoaderVersion: '1.0.0',
             contentType: 'text/plain',

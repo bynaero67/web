@@ -502,32 +502,115 @@ interface FortressLocalState {
   nextAuditId: number;
 }
 
-const DEFAULT_LOADER_CODE = `-- Naero Unified Loader v1.0.0
+const DEFAULT_LOADER_CODE = `-- Naero Unified Loader v2.0.0
 -- Endpoint: https://naero.cyou/api/loader
+-- What this loader does (transparent by design):
+--   1. Reads your license key from loader varargs: loadstring(...)("NR-...")
+--      or an explicit script_key / NaeroKey value you set before running.
+--   2. Sends ONLY { key, loaderVersion, nonce } over HTTPS POST to verify
+--      your key on the server (no HWID, file, or device data is collected).
+--   3. Fails closed unless the server returns valid=true, status="valid",
+--      the matching nonce, and a signed integrity token.
 
 local HttpService = game:GetService("HttpService")
-local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 
-local Naero = {
-    Version = "1.0.0",
-    Endpoint = "https://naero.cyou/api/loader",
-    Validator = "https://naero.cyou/api/keys/validate",
-}
+local VERSION = "2.0.0"
+local VALIDATOR_URL = "https://naero.cyou/api/keys/validate"
 
-function Naero:ShowWorkedGui()
+local function readProvidedKey(...)
+    local argKey = ...
+    if type(argKey) == "string" and #argKey > 0 then
+        return argKey:match("^%s*(.-)%s*$")
+    end
+    local env = (type(getgenv) == "function" and getgenv()) or _G
+    if type(env) == "table" then
+        local raw = rawget(env, "script_key") or rawget(env, "NaeroKey")
+        if type(raw) == "string" and #raw > 0 then
+            return raw:match("^%s*(.-)%s*$")
+        end
+    end
+    return nil
+end
+
+local function makeNonce()
+    local ok, guid = pcall(function()
+        return HttpService:GenerateGUID(false)
+    end)
+    if ok and type(guid) == "string" then
+        local cleaned = guid:gsub("[^%w_-]", "")
+        if #cleaned >= 8 then
+            return cleaned:sub(1, 32)
+        end
+    end
+    return tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
+end
+
+local function validateKey(userKey)
+    if type(userKey) ~= "string" then
+        return false, "missing_key"
+    end
+    userKey = userKey:match("^%s*(.-)%s*$")
+    if #userKey < 8 or #userKey > 80 then
+        return false, "invalid_format"
+    end
+
+    local requestFn = request or http_request or (syn and syn.request)
+    if type(requestFn) ~= "function" then
+        return false, "unsupported_executor"
+    end
+
+    local nonce = makeNonce()
+    local ok, response = pcall(function()
+        return requestFn({
+            Url = VALIDATOR_URL,
+            Method = "POST",
+            Headers = {
+                ["Content-Type"] = "application/json",
+                ["Accept"] = "application/json",
+            },
+            Body = HttpService:JSONEncode({
+                key = userKey,
+                loaderVersion = VERSION,
+                nonce = nonce,
+            }),
+        })
+    end)
+
+    if not ok or type(response) ~= "table" or response.StatusCode ~= 200 then
+        return false, "validation_failed"
+    end
+
+    local decodedOk, decoded = pcall(function()
+        return HttpService:JSONDecode(response.Body)
+    end)
+    if not decodedOk or type(decoded) ~= "table" then
+        return false, "invalid_response"
+    end
+
+    -- Verify exact server receipt fields, echoed nonce, and 64-char hex HMAC token format
+    local token = decoded.integrityToken
+    local validToken = type(token) == "string" and #token == 64 and token:match("^[0-9a-fA-F]+$") ~= nil
+    if decoded.valid ~= true or decoded.status ~= "valid" or decoded.nonce ~= nonce or not validToken then
+        return false, type(decoded.status) == "string" and decoded.status or "invalid_receipt"
+    end
+
+    return true, "valid"
+end
+
+local function showStatusGui(titleText, isOk)
     local parent = (gethui and gethui()) or CoreGui
-    local old = parent:FindFirstChild("NaeroWorkedGui")
+    local old = parent:FindFirstChild("NaeroStatusGui")
     if old then old:Destroy() end
 
     local gui = Instance.new("ScreenGui")
-    gui.Name = "NaeroWorkedGui"
+    gui.Name = "NaeroStatusGui"
     gui.ResetOnSpawn = false
     gui.Parent = parent
 
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 260, 0, 110)
-    frame.Position = UDim2.new(0.5, -130, 0.5, -55)
+    frame.Size = UDim2.new(0, 280, 0, 118)
+    frame.Position = UDim2.new(0.5, -140, 0.5, -59)
     frame.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
     frame.BorderSizePixel = 0
     frame.Active = true
@@ -539,7 +622,7 @@ function Naero:ShowWorkedGui()
     corner.Parent = frame
 
     local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(60, 60, 72)
+    stroke.Color = isOk and Color3.fromRGB(60, 180, 110) or Color3.fromRGB(181, 31, 50)
     stroke.Thickness = 1.2
     stroke.Parent = frame
 
@@ -547,16 +630,16 @@ function Naero:ShowWorkedGui()
     label.Size = UDim2.new(1, -24, 0, 48)
     label.Position = UDim2.new(0, 12, 0, 18)
     label.BackgroundTransparency = 1
-    label.Text = "Worked"
-    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.Text = titleText
+    label.TextColor3 = Color3.fromRGB(242, 241, 237)
     label.Font = Enum.Font.GothamBold
-    label.TextSize = 26
+    label.TextSize = 20
     label.Parent = frame
 
     local close = Instance.new("TextButton")
     close.Size = UDim2.new(0, 100, 0, 28)
     close.Position = UDim2.new(0.5, -50, 1, -38)
-    close.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    close.BackgroundColor3 = Color3.fromRGB(242, 241, 237)
     close.TextColor3 = Color3.fromRGB(10, 10, 12)
     close.Font = Enum.Font.GothamSemibold
     close.TextSize = 13
@@ -573,36 +656,18 @@ function Naero:ShowWorkedGui()
     end)
 end
 
-function Naero:ValidateKey(userKey)
-    if type(userKey) ~= "string" or #userKey < 8 then
-        return false, "invalid"
-    end
+-- Enforce key check BEFORE running anything else (fails closed on any error)
+local providedKey = readProvidedKey(...)
+local ok, status = validateKey(providedKey)
+providedKey = nil
 
-    local requestFn = request or http_request or (syn and syn.request)
-    if not requestFn then
-        return false, "unsupported_executor"
-    end
-
-    local response = requestFn({
-        Url = self.Validator,
-        Method = "POST",
-        Headers = { ["Content-Type"] = "application/json" },
-        Body = HttpService:JSONEncode({
-            key = userKey,
-            loaderVersion = self.Version,
-        }),
-    })
-
-    if not response or response.StatusCode ~= 200 then
-        return false, "validation_failed"
-    end
-
-    local decoded = HttpService:JSONDecode(response.Body)
-    return decoded.status == "valid", decoded.status
+if not ok then
+    showStatusGui("Key Required (" .. tostring(status) .. ")", false)
+    return false, status
 end
 
-Naero:ShowWorkedGui()
-return Naero
+showStatusGui("Verified", true)
+return true
 `;
 
 function createDefaultPlans(): AccessPlanRecord[] {
@@ -722,7 +787,7 @@ function createDefaultLocalFortressState(): FortressLocalState {
     loaderSettings: {
       id: 'default',
       publicEndpoint: 'https://naero.cyou/api/loader',
-      requireValidKey: false,
+      requireValidKey: true,
       autoObfuscate: true,
       minLoaderVersion: '1.0.0',
       contentType: 'text/plain',
@@ -1013,7 +1078,7 @@ export async function ensureFortressSeeded(): Promise<void> {
           .values({
             id: 'default',
             publicEndpoint: 'https://naero.cyou/api/loader',
-            requireValidKey: false,
+            requireValidKey: true,
             autoObfuscate: true,
             minLoaderVersion: '1.0.0',
             contentType: 'text/plain',
@@ -1620,6 +1685,9 @@ export const fortressStore = {
         if (leg.status === 'revoked') {
           return { status: 'revoked', valid: false, keyPreview: maskAccessKey(cleanKey) };
         }
+        if (leg.status === 'suspended') {
+          return { status: 'suspended', valid: false, keyPreview: maskAccessKey(cleanKey) };
+        }
         if (new Date(leg.expiresAt).getTime() <= now.getTime()) {
           return { status: 'expired', valid: false, keyPreview: maskAccessKey(cleanKey) };
         }
@@ -1657,13 +1725,12 @@ export const fortressStore = {
           keyPreview: found.keyPreview,
         };
       }
-      if (found.boundUserId && found.boundUserId !== input.userId) {
+      if (found.boundUserId && (!input.userId || found.boundUserId !== input.userId)) {
         return { status: 'invalid', valid: false, keyId: found.id, keyPreview: found.keyPreview };
       }
       if (
         found.allowedLoaderVersion &&
-        input.loaderVersion &&
-        found.allowedLoaderVersion !== input.loaderVersion.trim()
+        (!input.loaderVersion || found.allowedLoaderVersion !== input.loaderVersion.trim())
       ) {
         return { status: 'invalid', valid: false, keyId: found.id, keyPreview: found.keyPreview };
       }
@@ -1734,6 +1801,7 @@ export const fortressStore = {
       const leg = root.licenseKeys.find((k) => k.keyValue === cleanKey);
       if (!leg) return { status: 'invalid', valid: false };
       if (leg.status === 'revoked') return { status: 'revoked', valid: false };
+      if (leg.status === 'suspended') return { status: 'suspended', valid: false };
       if (new Date(leg.expiresAt).getTime() <= now.getTime()) {
         return { status: 'expired', valid: false };
       }
@@ -1769,13 +1837,12 @@ export const fortressStore = {
         keyPreview: found.keyPreview,
       };
     }
-    if (found.boundUserId && found.boundUserId !== input.userId) {
+    if (found.boundUserId && (!input.userId || found.boundUserId !== input.userId)) {
       return { status: 'invalid', valid: false, keyId: found.id, keyPreview: found.keyPreview };
     }
     if (
       found.allowedLoaderVersion &&
-      input.loaderVersion &&
-      found.allowedLoaderVersion !== input.loaderVersion.trim()
+      (!input.loaderVersion || found.allowedLoaderVersion !== input.loaderVersion.trim())
     ) {
       return { status: 'invalid', valid: false, keyId: found.id, keyPreview: found.keyPreview };
     }
@@ -3806,7 +3873,7 @@ export const fortressStore = {
         rows[0] ?? {
           id: 'default',
           publicEndpoint: 'https://naero.cyou/api/loader',
-          requireValidKey: false,
+          requireValidKey: true,
           autoObfuscate: true,
           minLoaderVersion: '1.0.0',
           contentType: 'text/plain',

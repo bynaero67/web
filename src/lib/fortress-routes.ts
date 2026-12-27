@@ -829,6 +829,8 @@ export function createPublicAccessRouter(): Router {
         serverTime,
       });
 
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Pragma', 'no-cache');
       res.status(result.valid ? 200 : 403).json({
         valid: result.valid,
         status: result.status,
