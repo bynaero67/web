@@ -48,6 +48,7 @@ export type FortressSection =
   | 'telegram-bot'
   | 'notifications'
   | 'component-lab'
+  | 'number-lab'
   | 'rbx-bridge'
   | 'rbx-bridge-editor'
   | 'rbx-bridge-sessions'

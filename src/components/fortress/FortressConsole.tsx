@@ -14,6 +14,7 @@ import {
   FileCode2,
   FolderTree,
   HardDrive,
+  Hash,
   Image as ImageIcon,
   Inbox,
   KeyRound,
@@ -72,6 +73,7 @@ import { FortressUsersPanel } from './FortressUsersPanel';
 import { FortressSupportPanel } from './FortressSupportPanel';
 import { FortressDcSupportPanel } from './FortressDcSupportPanel';
 import { ComponentLabView } from '../pages/ComponentLabView';
+import { FortressNumberLab } from './FortressNumberLab';
 import { FortressSettingsPanel } from './FortressSettingsPanel';
 import { FortressNotificationsPanel } from './FortressNotificationsPanel';
 import { NotificationCenter } from '../notifications/NotificationCenter';
@@ -142,6 +144,7 @@ const SIDEBAR_ITEMS: Array<{
   { id: 'dc-support', label: 'Support Reports', group: 'Runtime & Audit', icon: MessageSquare },
   { id: 'notifications', label: 'Notifications', group: 'Runtime & Audit', icon: Bell },
   { id: 'component-lab', label: 'Component Lab', group: 'Runtime & Audit', icon: Layers },
+  { id: 'number-lab', label: 'Number Lab', group: 'Runtime & Audit', icon: Hash },
   { id: 'settings', label: 'Settings', group: 'Runtime & Audit', icon: Settings },
   { id: 'logs', label: 'Activity Logs', group: 'Runtime & Audit', icon: ScrollText },
 ];
@@ -554,6 +557,8 @@ export function FortressConsole({
         return <FortressNotificationsPanel />;
       case 'component-lab':
         return <ComponentLabView embedded />;
+      case 'number-lab':
+        return <FortressNumberLab />;
       case 'settings':
         return <FortressSettingsPanel onNavigateSection={(target) => onSelectSection(target)} />;
       case 'logs':
