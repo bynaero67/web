@@ -10,11 +10,13 @@ import {
   Download,
   ExternalLink,
   FolderSearch,
+  Gamepad2,
   Play,
   RefreshCw,
   SlidersHorizontal,
   Terminal,
   Trash2,
+  UserCheck,
   Wrench,
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
@@ -46,6 +48,40 @@ interface StudioTestResult {
   durationMs: number | null;
 }
 
+interface GameLookupInfo {
+  name: string;
+  placeId: number | null;
+  universeId: number | null;
+  jobId: string | null;
+  playerCount: number | null;
+  workspaceChildren: number | null;
+  executor: string | null;
+  creatorName: string | null;
+  playing: number | null;
+  visits: number | null;
+  description: string | null;
+}
+
+interface PlayerLookupInfo {
+  username: string | null;
+  displayName: string | null;
+  userId: number | null;
+  team: string | null;
+  health: number | null;
+  maxHealth: number | null;
+  position: { x: number; y: number; z: number } | null;
+}
+
+interface ContextCardPayload {
+  connected: boolean;
+  sessionId: string | null;
+  source: 'live_bridge' | 'roblox_api' | 'combined' | 'none';
+  fetchedAt: string;
+  game: GameLookupInfo | null;
+  player: PlayerLookupInfo | null;
+  error?: string | null;
+}
+
 interface StudioMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -56,6 +92,7 @@ interface StudioMessage {
   testCode?: string | null;
   notes?: string[];
   testResult?: StudioTestResult;
+  contextCard?: ContextCardPayload | null;
   createdAt: string;
 }
 
@@ -85,10 +122,10 @@ const DEFAULT_UI_LIBS: UiLibraryOption[] = [
 ];
 
 const STARTER_PROMPTS = [
-  'Build a compact top-right FPS & ping HUD in Luau',
-  'Create a workspace explorer utility that lists services & remotes',
-  'Make a sleek Naero dark settings menu with lighting & FOV controls',
-  'Write a safe diagnostic script checking character & humanoid state',
+  'Check my game name and my player info so I can confirm it',
+  'Build a clean top-right FPS & ping HUD in Luau',
+  'Make a sleek dark settings menu with lighting & FOV controls',
+  'Scan Workspace & ReplicatedStorage and list what you find',
 ];
 
 const MOOD_STATUS_LABEL: Record<BlobBotMood, string> = {
@@ -119,8 +156,10 @@ export function RbxBridgeMcpStudioPanel({
 
   const [refreshing, setRefreshing] = useState(false);
   const [exploring, setExploring] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
   const [structure, setStructure] = useState<Record<string, unknown> | null>(null);
   const [structureSummary, setStructureSummary] = useState<string | null>(null);
+  const [confirmedContext, setConfirmedContext] = useState<ContextCardPayload | null>(null);
 
   const [autoTest, setAutoTest] = useState<boolean>(true);
   const [mood, setMood] = useState<BlobBotMood>('idle');
@@ -134,6 +173,8 @@ export function RbxBridgeMcpStudioPanel({
   const [testLogs, setTestLogs] = useState<TestLogEntry[]>([]);
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [mintingLoadstring, setMintingLoadstring] = useState(false);
+  const [lastTicketExpiry, setLastTicketExpiry] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const loadAll = useCallback(async (quiet = false) => {
@@ -187,6 +228,38 @@ export function RbxBridgeMcpStudioPanel({
     }
   };
 
+  const handleCopyProtectedLoadstring = async () => {
+    setMintingLoadstring(true);
+    const res = await apiFetch<{
+      ok: boolean;
+      loadstring?: string;
+      expiresAt?: string;
+      error?: string;
+    }>('/api/fortress/rbx-bridge/loader-ticket', { method: 'POST' });
+    setMintingLoadstring(false);
+    if (!res.ok || !res.data.ok || !res.data.loadstring) {
+      toast({
+        type: 'error',
+        title: 'Could not create protected link',
+        description: res.data?.error || 'Try again in a moment.',
+      });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(res.data.loadstring);
+      setCopiedField('loadstring');
+      setLastTicketExpiry(res.data.expiresAt ?? null);
+      toast({
+        type: 'success',
+        title: 'Protected loadstring copied',
+        description: 'Ready to run — single-use, expires in 10m, never exposes your master token.',
+      });
+      window.setTimeout(() => setCopiedField(null), 1800);
+    } catch {
+      toast({ type: 'error', title: 'Clipboard blocked', description: 'Allow clipboard access and try again.' });
+    }
+  };
+
   const handleExplore = async () => {
     if (!isConnected) {
       toast({
@@ -221,6 +294,81 @@ export function RbxBridgeMcpStudioPanel({
       setMood('error');
       toast({ type: 'error', title: 'Explore failed', description: res.data?.error || 'Could not inspect game.' });
     }
+  };
+
+  const handleCheckContext = async () => {
+    setLookingUp(true);
+    setMood('testing');
+    const res = await apiFetch<ContextCardPayload & { ok: boolean; error?: string }>(
+      '/api/fortress/rbx-bridge/mcp-studio/lookup-context',
+      {
+        method: 'POST',
+        body: JSON.stringify({ sessionId: activeSession?.id }),
+      }
+    );
+    setLookingUp(false);
+    if (!res.ok || !res.data.ok) {
+      setMood('error');
+      toast({
+        type: 'error',
+        title: 'Could not read game info',
+        description: res.data?.error || 'Check your RBX Bridge connection.',
+      });
+      return;
+    }
+    const card: ContextCardPayload = {
+      connected: res.data.connected,
+      sessionId: res.data.sessionId,
+      source: res.data.source,
+      fetchedAt: res.data.fetchedAt,
+      game: res.data.game,
+      player: res.data.player,
+      error: res.data.error ?? null,
+    };
+    const naturalReply = card.game
+      ? `Pulled it live — you're in **${card.game.name}**${card.game.placeId ? ` (Place ID ${card.game.placeId})` : ''}${card.player?.username ? ` as @${card.player.username}` : ''}. Double-check the details below and hit Confirm when it looks right.`
+      : card.error || 'I could not find an active Roblox session yet. Run the compact top-bar loadstring first and hit Refresh.';
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `ctx-${Date.now()}`,
+        role: 'assistant',
+        content: naturalReply.replace(/\*\*/g, ''),
+        planTitle: card.game ? 'Confirm Game & Player' : 'No Session Found',
+        contextCard: card,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    setMood(card.game ? 'idle' : 'error');
+  };
+
+  const handleConfirmContext = (card: ContextCardPayload) => {
+    if (!card.game) return;
+    setConfirmedContext(card);
+    setMood('success');
+    const g = card.game;
+    const p = card.player;
+    toast({
+      type: 'success',
+      title: `Confirmed · ${g.name}`,
+      description: p?.username ? `Locked for @${p.username}` : 'Ready to build scripts',
+    });
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `cfm-${Date.now()}`,
+        role: 'assistant',
+        content: `Locked in — building for ${g.name}${g.placeId ? ` (${g.placeId})` : ''}${p?.username ? ` on @${p.username}` : ''}. Tell me what script or UI you want first and I'll write it and test it on your bridge.`,
+        planTitle: 'Context Confirmed',
+        doneItems: [
+          `Game locked: ${g.name}`,
+          ...(g.placeId ? [`Place ID: ${g.placeId}`] : []),
+          ...(p?.username ? [`Player locked: @${p.username}${p.userId ? ` (${p.userId})` : ''}`] : []),
+        ],
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    window.setTimeout(() => setMood((m) => (m === 'success' ? 'idle' : m)), 2200);
   };
 
   const handleRunCode = async (codeToRun: string, label = 'Script Run') => {
@@ -317,14 +465,18 @@ export function RbxBridgeMcpStudioPanel({
       testCode?: string | null;
       notes?: string[];
       testResult?: StudioTestResult;
+      contextCard?: ContextCardPayload | null;
     }>('/api/fortress/rbx-bridge/mcp-studio/chat', {
       method: 'POST',
       body: JSON.stringify({
         message: trimmed,
         history,
         sessionId: activeSession?.id,
-        gameName: activeSession?.gameName,
-        placeId: activeSession?.placeId,
+        gameName: confirmedContext?.game?.name || activeSession?.gameName,
+        placeId: confirmedContext?.game?.placeId || activeSession?.placeId,
+        confirmedContext: confirmedContext
+          ? { game: confirmedContext.game, player: confirmedContext.player }
+          : null,
         uiLibrary: selectedUiLib,
         structure,
         currentCode,
@@ -402,6 +554,7 @@ export function RbxBridgeMcpStudioPanel({
         testCode: data.testCode ?? null,
         notes: data.notes,
         testResult: tr,
+        contextCard: data.contextCard ?? null,
         createdAt: new Date().toISOString(),
       },
     ]);
@@ -439,10 +592,8 @@ export function RbxBridgeMcpStudioPanel({
             <Button
               variant="primary"
               size="sm"
-              onClick={() =>
-                loader?.loadstring && void copyText(loader.loadstring, 'loadstring', 'Loadstring')
-              }
-              disabled={!loader?.loadstring}
+              loading={mintingLoadstring}
+              onClick={() => void handleCopyProtectedLoadstring()}
               className="whitespace-nowrap shrink-0"
             >
               {copiedField === 'loadstring' ? (
@@ -465,12 +616,22 @@ export function RbxBridgeMcpStudioPanel({
             <Button
               variant="secondary"
               size="sm"
+              onClick={() => void handleCheckContext()}
+              loading={lookingUp}
+              className="whitespace-nowrap shrink-0"
+            >
+              <Gamepad2 className="w-3.5 h-3.5" />
+              <span>Game & Info</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => void handleExplore()}
               loading={exploring}
               className="whitespace-nowrap shrink-0"
             >
               <FolderSearch className="w-3.5 h-3.5" />
-              <span>Explore Game</span>
+              <span>Explore</span>
             </Button>
             <Button
               variant="ghost"
@@ -501,6 +662,17 @@ export function RbxBridgeMcpStudioPanel({
             </code>
             <span aria-hidden="true">·</span>
             <span>Top-center HUD (196×30)</span>
+            <span aria-hidden="true">·</span>
+            <span>{lastTicketExpiry ? 'Single-use link ready (10m)' : 'Single-use token protection'}</span>
+            {confirmedContext?.game && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-emerald-400">
+                  Confirmed: {confirmedContext.game.name}
+                  {confirmedContext.player?.username ? ` (@${confirmedContext.player.username})` : ''}
+                </span>
+              </>
+            )}
             {structureSummary && (
               <>
                 <span aria-hidden="true">·</span>
@@ -638,6 +810,155 @@ export function RbxBridgeMcpStudioPanel({
                       </div>
 
                       <p className="text-xs text-[#D8D8D5] leading-relaxed">{msg.content}</p>
+
+                      {msg.contextCard && (
+                        <div className="border border-[#383B42] bg-[#0B0C10] p-3.5 space-y-3">
+                          {msg.contextCard.game ? (
+                            <>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div className="space-y-1.5">
+                                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#92949A] flex items-center gap-1.5">
+                                    <Gamepad2 className="w-3 h-3" />
+                                    <span>Game Info</span>
+                                  </div>
+                                  <div className="text-sm font-medium text-[#F2F1ED]">
+                                    {msg.contextCard.game.name}
+                                  </div>
+                                  <div className="space-y-0.5 text-[11px] font-mono text-[#92949A] tabular-nums">
+                                    {msg.contextCard.game.placeId && (
+                                      <div>Place ID: <span className="text-[#D8D8D5]">{msg.contextCard.game.placeId}</span></div>
+                                    )}
+                                    {msg.contextCard.game.creatorName && (
+                                      <div>Creator: <span className="text-[#D8D8D5]">{msg.contextCard.game.creatorName}</span></div>
+                                    )}
+                                    {msg.contextCard.game.playerCount !== null && (
+                                      <div>Server Players: <span className="text-[#D8D8D5]">{msg.contextCard.game.playerCount}</span></div>
+                                    )}
+                                    {msg.contextCard.game.playing !== null && (
+                                      <div>Global Playing: <span className="text-[#D8D8D5]">{msg.contextCard.game.playing.toLocaleString()}</span></div>
+                                    )}
+                                    {msg.contextCard.game.workspaceChildren !== null && (
+                                      <div>Workspace Objects: <span className="text-[#D8D8D5]">{msg.contextCard.game.workspaceChildren}</span></div>
+                                    )}
+                                    {msg.contextCard.game.executor && (
+                                      <div>Executor: <span className="text-[#D8D8D5]">{msg.contextCard.game.executor}</span></div>
+                                    )}
+                                    {msg.contextCard.game.jobId && (
+                                      <div>Job ID: <span className="text-[#D8D8D5]">{msg.contextCard.game.jobId.slice(0, 12)}…</span></div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="space-y-1.5 sm:border-l sm:border-[#24262B] sm:pl-3.5">
+                                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#92949A] flex items-center gap-1.5">
+                                    <UserCheck className="w-3 h-3" />
+                                    <span>Your Info</span>
+                                  </div>
+                                  {msg.contextCard.player ? (
+                                    <>
+                                      <div className="text-sm font-medium text-[#F2F1ED]">
+                                        {msg.contextCard.player.displayName || msg.contextCard.player.username || 'Player'}
+                                        {msg.contextCard.player.username && (
+                                          <span className="ml-1.5 text-xs font-mono font-normal text-[#92949A]">
+                                            @{msg.contextCard.player.username}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="space-y-0.5 text-[11px] font-mono text-[#92949A] tabular-nums">
+                                        {msg.contextCard.player.userId && (
+                                          <div>User ID: <span className="text-[#D8D8D5]">{msg.contextCard.player.userId}</span></div>
+                                        )}
+                                        {msg.contextCard.player.team && (
+                                          <div>Team: <span className="text-[#D8D8D5]">{msg.contextCard.player.team}</span></div>
+                                        )}
+                                        {msg.contextCard.player.health !== null && (
+                                          <div>
+                                            Health:{' '}
+                                            <span className="text-[#D8D8D5]">
+                                              {msg.contextCard.player.health}
+                                              {msg.contextCard.player.maxHealth ? ` / ${msg.contextCard.player.maxHealth}` : ''}
+                                            </span>
+                                          </div>
+                                        )}
+                                        {msg.contextCard.player.position && (
+                                          <div>
+                                            Position:{' '}
+                                            <span className="text-[#D8D8D5]">
+                                              {msg.contextCard.player.position.x}, {msg.contextCard.player.position.y}, {msg.contextCard.player.position.z}
+                                            </span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <p className="text-[11px] text-[#666A73] leading-relaxed">
+                                      Connect the MCP loadstring in-game to pull your live player stats.
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              {msg.contextCard.game.description && (
+                                <p className="text-[11px] text-[#666A73] border-t border-[#24262B] pt-2 leading-relaxed">
+                                  {msg.contextCard.game.description}
+                                </p>
+                              )}
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#24262B]">
+                                <span className="font-mono text-[10px] text-[#666A73]">
+                                  {confirmedContext?.fetchedAt === msg.contextCard.fetchedAt
+                                    ? 'Confirmed and locked for script building'
+                                    : 'Confirm these details to lock context'}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCheckContext()}
+                                    disabled={lookingUp}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#24262B] bg-[#141518] text-[11px] text-[#D8D8D5] hover:border-[#383B42] hover:text-[#F2F1ED] cursor-pointer whitespace-nowrap"
+                                  >
+                                    <RefreshCw className={cn('w-3 h-3', lookingUp && 'animate-spin')} />
+                                    <span>Refresh</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleConfirmContext(msg.contextCard!)}
+                                    disabled={confirmedContext?.fetchedAt === msg.contextCard.fetchedAt}
+                                    className={cn(
+                                      'inline-flex items-center gap-1.5 px-3 py-1 border text-[11px] font-medium cursor-pointer whitespace-nowrap transition-colors',
+                                      confirmedContext?.fetchedAt === msg.contextCard.fetchedAt
+                                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300 cursor-default'
+                                        : 'border-[#B51F32] bg-[#B51F32] hover:bg-[#C92A3E] text-[#F2F1ED]'
+                                    )}
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>
+                                      {confirmedContext?.fetchedAt === msg.contextCard.fetchedAt
+                                        ? 'Confirmed'
+                                        : 'Confirm & Use'}
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+                            </>
+                          ) : (
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-xs text-[#92949A]">
+                                {msg.contextCard.error || 'No Roblox session found yet.'}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckContext()}
+                                disabled={lookingUp}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#24262B] bg-[#141518] text-[11px] text-[#D8D8D5] hover:border-[#383B42] cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <RefreshCw className={cn('w-3 h-3', lookingUp && 'animate-spin')} />
+                                <span>Retry</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {msg.doneItems && msg.doneItems.length > 0 && (
                         <ul className="space-y-1 pt-1">

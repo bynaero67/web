@@ -169,14 +169,47 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
   };
 
   const handleCopyLoadstring = async () => {
-    if (!loader?.loadstring) return;
     try {
-      await navigator.clipboard.writeText(loader.loadstring);
+      const res = await apiFetch<{
+        ok: boolean;
+        loadstring?: string;
+        expiresAt?: string;
+        error?: string;
+      }>('/api/fortress/rbx-bridge/loader-ticket', { method: 'POST' });
+      if (!res.ok || !res.data.ok || !res.data.loadstring) {
+        toast({
+          type: 'error',
+          title: 'Could not create protected loadstring',
+          description: res.data?.error || 'Try again in a moment.',
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(res.data.loadstring);
       setCopiedLoadstring(true);
-      toast({ type: 'copied', title: 'Loadstring copied', description: 'Replace YOUR_BRIDGE_TOKEN with your client token.' });
+      toast({
+        type: 'copied',
+        title: 'Protected loadstring copied',
+        description: 'Ready to execute — single-use, expires in 10 minutes, master token stays hidden.',
+      });
       window.setTimeout(() => setCopiedLoadstring(false), 1800);
     } catch {
-      toast({ type: 'error', title: 'Copy failed', description: 'Select and copy the loadstring manually.' });
+      toast({ type: 'error', title: 'Copy failed', description: 'Allow clipboard access and try again.' });
+    }
+  };
+
+  const handleRevokeTickets = async () => {
+    const res = await apiFetch<{ ok: boolean; clearedTickets?: number; clearedSessions?: number }>(
+      '/api/fortress/rbx-bridge/loader-ticket/revoke',
+      { method: 'POST' }
+    );
+    if (res.ok && res.data.ok) {
+      toast({
+        type: 'success',
+        title: 'Protected links revoked',
+        description: `Cleared ${res.data.clearedTickets ?? 0} pending link(s) and ${res.data.clearedSessions ?? 0} session token(s).`,
+      });
+    } else {
+      toast({ type: 'error', title: 'Could not revoke links' });
     }
   };
 
@@ -539,35 +572,47 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
               Paste the one-line loadstring into your executor. It connects to Naero, shows CONNECTED only after HTTP 200, and listens for MCP commands.
             </p>
           </div>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void handleCopyLoadstring()}
-            disabled={!loader?.loadstring}
-            className="whitespace-nowrap"
-          >
-            {copiedLoadstring ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedLoadstring ? 'Copied' : 'Copy loadstring'}</span>
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void handleRevokeTickets()}
+              className="whitespace-nowrap"
+            >
+              Revoke links
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => void handleCopyLoadstring()}
+              className="whitespace-nowrap"
+            >
+              {copiedLoadstring ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedLoadstring ? 'Copied' : 'Copy protected loadstring'}</span>
+            </Button>
+          </div>
         </div>
 
         {/* One-line loadstring + MCP endpoint */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className={cn(BRIDGE_SURFACE_CLASS, 'p-4 space-y-2.5')}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#F2F1ED]">Executor loadstring</span>
+              <span className="text-xs font-medium text-[#F2F1ED]">Protected executor loadstring</span>
               <button
                 type="button"
                 onClick={() => void handleCopyLoadstring()}
                 className="text-xs text-[#A3ABB8] hover:text-[#F2F1ED] flex items-center gap-1 cursor-pointer"
               >
                 {copiedLoadstring ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedLoadstring ? 'Copied' : 'Copy'}</span>
+                <span>{copiedLoadstring ? 'Copied' : 'Mint & Copy'}</span>
               </button>
             </div>
             <pre className="rounded-lg border border-[#41474C]/60 bg-[#0A0B0F] px-3 py-2.5 text-xs font-mono text-emerald-200 overflow-x-auto naero-ui-scroll">
-              <code>{loader?.loadstring || '-- Loading loadstring...'}</code>
+              <code>{loader?.loadstring || '-- Click Copy to mint a single-use link --'}</code>
             </pre>
+            <p className="text-[11px] text-[#747A87]">
+              Clicking copy auto-embeds a fresh single-use ticket (expires in 10m and burns on first run). Your master bridge token is never put in the URL.
+            </p>
           </div>
 
           <div className={cn(BRIDGE_SURFACE_CLASS, 'p-4 space-y-2.5')}>

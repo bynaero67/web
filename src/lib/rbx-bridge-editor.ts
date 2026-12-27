@@ -576,6 +576,270 @@ export function registerRbxBridgeEditorRoutes(
     }
   );
 
+  interface GameLookupInfo {
+    name: string;
+    placeId: number | null;
+    universeId: number | null;
+    jobId: string | null;
+    playerCount: number | null;
+    workspaceChildren: number | null;
+    executor: string | null;
+    creatorName: string | null;
+    playing: number | null;
+    visits: number | null;
+    description: string | null;
+  }
+
+  interface PlayerLookupInfo {
+    username: string | null;
+    displayName: string | null;
+    userId: number | null;
+    team: string | null;
+    health: number | null;
+    maxHealth: number | null;
+    position: { x: number; y: number; z: number } | null;
+  }
+
+  interface ContextCardPayload {
+    connected: boolean;
+    sessionId: string | null;
+    source: 'live_bridge' | 'roblox_api' | 'combined' | 'none';
+    fetchedAt: string;
+    game: GameLookupInfo | null;
+    player: PlayerLookupInfo | null;
+    error?: string | null;
+  }
+
+  async function fetchRobloxPlaceDetails(placeId: number): Promise<Partial<GameLookupInfo> | null> {
+    if (!Number.isFinite(placeId) || placeId <= 0) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const uniRes = await fetch(
+        `https://apis.roblox.com/universes/v1/places/${Math.floor(placeId)}/universe`,
+        { signal: controller.signal }
+      );
+      if (!uniRes.ok) return null;
+      const uniJson = (await uniRes.json().catch(() => null)) as { universeId?: number } | null;
+      const universeId = Number(uniJson?.universeId || 0);
+      if (!universeId) return null;
+      const gameRes = await fetch(
+        `https://games.roblox.com/v1/games?universeIds=${universeId}`,
+        { signal: controller.signal }
+      );
+      if (!gameRes.ok) return { universeId };
+      const gameJson = (await gameRes.json().catch(() => null)) as {
+        data?: Array<{
+          name?: string;
+          description?: string;
+          playing?: number;
+          visits?: number;
+          creator?: { name?: string };
+        }>;
+      } | null;
+      const entry = gameJson?.data?.[0];
+      if (!entry) return { universeId };
+      return {
+        universeId,
+        name: typeof entry.name === 'string' ? entry.name : undefined,
+        description:
+          typeof entry.description === 'string'
+            ? entry.description.trim().slice(0, 260)
+            : null,
+        playing: typeof entry.playing === 'number' ? entry.playing : null,
+        visits: typeof entry.visits === 'number' ? entry.visits : null,
+        creatorName: entry.creator?.name ?? null,
+      };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function lookupLiveContext(
+    actorLabel: string,
+    requestedSessionId?: string,
+    requestedPlaceId?: number | null
+  ): Promise<ContextCardPayload> {
+    const fetchedAt = new Date().toISOString();
+    const sessions = await listBridgeSessions('connected');
+    const session = requestedSessionId
+      ? sessions.find((s) => s.id === requestedSessionId) ?? sessions[0] ?? null
+      : sessions[0] ?? null;
+
+    let game: GameLookupInfo | null = null;
+    let player: PlayerLookupInfo | null = null;
+    let hasBridgeData = false;
+    let hasApiData = false;
+
+    if (session) {
+      const [playerQueue, summaryQueue] = await Promise.all([
+        enqueueBridgeCommand({
+          sessionId: session.id,
+          action: 'get_player_info',
+          args: {},
+          actorLabel,
+        }),
+        enqueueBridgeCommand({
+          sessionId: session.id,
+          action: 'get_workspace_summary',
+          args: {},
+          actorLabel,
+        }),
+      ]);
+
+      const [playerSettled, summarySettled] = await Promise.all([
+        playerQueue.ok ? waitForBridgeCommandResult(playerQueue.command.id, 9_000) : Promise.resolve(null),
+        summaryQueue.ok ? waitForBridgeCommandResult(summaryQueue.command.id, 9_000) : Promise.resolve(null),
+      ]);
+
+      const pRes =
+        playerSettled?.status === 'completed' && playerSettled.result && typeof playerSettled.result === 'object'
+          ? (playerSettled.result as Record<string, unknown>)
+          : null;
+      const sRes =
+        summarySettled?.status === 'completed' && summarySettled.result && typeof summarySettled.result === 'object'
+          ? (summarySettled.result as Record<string, unknown>)
+          : null;
+
+      if (pRes || sRes) hasBridgeData = true;
+
+      const placeIdVal = Number(pRes?.placeId ?? sRes?.placeId ?? session.placeId ?? 0) || null;
+      const posRaw = pRes?.position as { x?: unknown; y?: unknown; z?: unknown } | undefined;
+      const pos =
+        posRaw &&
+        typeof posRaw.x === 'number' &&
+        typeof posRaw.y === 'number' &&
+        typeof posRaw.z === 'number'
+          ? {
+              x: Math.round(posRaw.x * 10) / 10,
+              y: Math.round(posRaw.y * 10) / 10,
+              z: Math.round(posRaw.z * 10) / 10,
+            }
+          : null;
+
+      player = {
+        username:
+          typeof pRes?.username === 'string'
+            ? pRes.username
+            : session.robloxUsername ?? null,
+        displayName:
+          typeof pRes?.displayName === 'string'
+            ? pRes.displayName
+            : session.robloxUsername ?? null,
+        userId:
+          typeof pRes?.userId === 'number'
+            ? pRes.userId
+            : session.robloxUserId ?? null,
+        team: typeof pRes?.team === 'string' ? pRes.team : null,
+        health: typeof pRes?.health === 'number' ? Math.round(pRes.health) : null,
+        maxHealth: typeof pRes?.maxHealth === 'number' ? Math.round(pRes.maxHealth) : null,
+        position: pos,
+      };
+
+      const apiDetails = placeIdVal ? await fetchRobloxPlaceDetails(placeIdVal) : null;
+      if (apiDetails) hasApiData = true;
+
+      game = {
+        name:
+          (typeof apiDetails?.name === 'string' && apiDetails.name.trim()) ||
+          (typeof sRes?.gameName === 'string' && sRes.gameName.trim() && sRes.gameName !== 'Game' ? sRes.gameName : '') ||
+          session.gameName ||
+          'Roblox Game',
+        placeId: placeIdVal,
+        universeId: apiDetails?.universeId ?? null,
+        jobId: typeof pRes?.jobId === 'string' && pRes.jobId ? pRes.jobId : null,
+        playerCount: typeof sRes?.playerCount === 'number' ? sRes.playerCount : null,
+        workspaceChildren: typeof sRes?.workspaceChildren === 'number' ? sRes.workspaceChildren : null,
+        executor: session.executorName ?? null,
+        creatorName: apiDetails?.creatorName ?? null,
+        playing: apiDetails?.playing ?? null,
+        visits: apiDetails?.visits ?? null,
+        description: apiDetails?.description ?? null,
+      };
+
+      return {
+        connected: true,
+        sessionId: session.id,
+        source: hasBridgeData && hasApiData ? 'combined' : hasApiData ? 'roblox_api' : 'live_bridge',
+        fetchedAt,
+        game,
+        player,
+        error: null,
+      };
+    }
+
+    if (requestedPlaceId && requestedPlaceId > 0) {
+      const apiDetails = await fetchRobloxPlaceDetails(requestedPlaceId);
+      if (apiDetails) {
+        return {
+          connected: false,
+          sessionId: null,
+          source: 'roblox_api',
+          fetchedAt,
+          game: {
+            name: apiDetails.name || `Place ${requestedPlaceId}`,
+            placeId: requestedPlaceId,
+            universeId: apiDetails.universeId ?? null,
+            jobId: null,
+            playerCount: null,
+            workspaceChildren: null,
+            executor: null,
+            creatorName: apiDetails.creatorName ?? null,
+            playing: apiDetails.playing ?? null,
+            visits: apiDetails.visits ?? null,
+            description: apiDetails.description ?? null,
+          },
+          player: null,
+          error: null,
+        };
+      }
+    }
+
+    return {
+      connected: false,
+      sessionId: null,
+      source: 'none',
+      fetchedAt,
+      game: null,
+      player: null,
+      error: 'No Roblox client session is connected yet. Execute the MCP loadstring in your game so I can pull your live game and player info.',
+    };
+  }
+
+  function looksLikeContextQuery(text: string): boolean {
+    const lower = text.toLowerCase();
+    return (
+      /\b(what game|which game|my game|game info|game name|my info|player info|who am i|check (my )?game|confirm (my )?game|show (me )?(my )?(game|info)|am i in|detect game|pull (my )?info|find (my )?game)\b/.test(
+        lower
+      ) || /\b\d{6,14}\b/.test(lower)
+    );
+  }
+
+  router.post(
+    '/rbx-bridge/mcp-studio/lookup-context',
+    adminMutationLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const sessionId =
+          typeof body.sessionId === 'string' && body.sessionId.trim()
+            ? body.sessionId.trim()
+            : undefined;
+        const placeId = Number(body.placeId) > 0 ? Math.floor(Number(body.placeId)) : null;
+        const payload = await lookupLiveContext(
+          req.currentUser?.displayUsername || 'MCP Studio Context Check',
+          sessionId,
+          placeId
+        );
+        res.json({ ok: true, ...payload });
+      } catch {
+        res.status(500).json({ ok: false, error: 'Could not look up game and player info.' });
+      }
+    }
+  );
+
   router.post(
     '/rbx-bridge/mcp-studio/chat',
     adminMutationLimiter,
@@ -613,11 +877,15 @@ export function registerRbxBridgeEditorRoutes(
             ? body.gameName.trim().slice(0, 120)
             : null;
         const placeId = Number(body.placeId) > 0 ? Math.floor(Number(body.placeId)) : null;
+        const confirmedContext =
+          body.confirmedContext && typeof body.confirmedContext === 'object'
+            ? (body.confirmedContext as { game?: GameLookupInfo | null; player?: PlayerLookupInfo | null })
+            : null;
         const currentCode =
           typeof body.currentCode === 'string' ? body.currentCode.slice(0, 28_000) : '';
         const historyRaw = Array.isArray(body.history) ? body.history : [];
         const history = historyRaw
-          .slice(-8)
+          .slice(-10)
           .filter(
             (item): item is { role: string; content: string } =>
               Boolean(item) &&
@@ -630,32 +898,58 @@ export function registerRbxBridgeEditorRoutes(
             content: item.content.slice(0, 2400),
           }));
 
+        // Pull live game & player info automatically when the user asks about a game / their info
+        const placeIdMatch = message.match(/\b(\d{6,14})\b/);
+        const mentionedPlaceId = placeIdMatch ? Number(placeIdMatch[1]) : null;
+        let contextCard: ContextCardPayload | null = null;
+        if (looksLikeContextQuery(message)) {
+          contextCard = await lookupLiveContext(
+            req.currentUser?.displayUsername || 'MCP Studio AI',
+            sessionId,
+            mentionedPlaceId
+          );
+        }
+
+        const effectiveGame = contextCard?.game ?? confirmedContext?.game ?? null;
+        const effectivePlayer = contextCard?.player ?? confirmedContext?.player ?? null;
+
         const conversationContext = history
           .map((h) => `${h.role.toUpperCase()}: ${h.content}`)
           .join('\n\n');
 
         const systemPrompt =
-          'You are the Naero MCP Studio AI — a sharp, friendly, fast Roblox Luau developer, debugger, and UI builder assistant. ' +
-          'You help developers build, inspect, fix, and test legitimate Luau scripts, custom UI menus, developer HUDs, camera/lighting tools, animation helpers, workspace diagnostics, and gameplay mechanics in games they own or test in. ' +
-          'Do NOT generate exploits, cheats, anti-cheat bypasses, or scripts designed to abuse or disrupt other players. If asked for something abusive or cheat-related, politely decline that part and offer a safe developer/testing alternative instead. ' +
-          'Respond ONLY with a valid JSON object matching this exact schema:\n' +
+          'You are Naero, a sharp, natural, senior Roblox Luau engineer sitting right beside the user in MCP Studio. ' +
+          'Tone: talk naturally like a real pro developer — direct, calm, confident, concise, zero robotic filler, zero corporate buzzwords. ' +
+          'When they ask to build a script, actually write complete, clean, well-structured, runnable Luau (with clean UI, pcall guards, connection cleanup on close/re-run, and smooth polish). ' +
+          'When they ask about a game or their info, naturally read back the real Game Name, Place ID, player count/executor, and their Username/Display Name/User ID/Team/Health/Position if available, and invite them to click Confirm so you can lock it in and build specifically for it. Never invent game info or player stats that are not in the prompt context. ' +
+          'Focus on legitimate Roblox Luau scripting, custom UI hubs, developer/debug HUDs, camera/lighting utilities, animation helpers, workspace inspection, and bug fixing — do NOT generate exploits, cheats, or anti-cheat bypasses. If asked for something abusive, decline briefly and naturally and offer a helpful dev/testing alternative. ' +
+          'Respond ONLY with a valid JSON object matching this schema:\n' +
           '{\n' +
-          '  "reply": "Short friendly message explaining what you did or answered",\n' +
-          '  "planTitle": "Short 2-5 word title for this build step",\n' +
-          '  "doneItems": ["Concrete item built or fixed", ...],\n' +
-          '  "code": "Full runnable Luau code string, or null if no code change was requested",\n' +
-          '  "testCode": "Safe quick Luau smoke-test returning a short summary string via return (...), or null if no test is needed",\n' +
-          '  "notes": ["Optional limitation, caveat, or next step"]\n' +
+          '  "reply": "Natural, concise pro developer reply directly answering the user",\n' +
+          '  "planTitle": "Short 2-5 word title for this step",\n' +
+          '  "doneItems": ["Concrete item built or checked", ...],\n' +
+          '  "code": "Full runnable Luau code string, or null if not needed",\n' +
+          '  "testCode": "Safe fast Luau smoke-test returning a short summary string via return (...), or null if no test is needed",\n' +
+          '  "notes": ["Optional short caveat or next idea"],\n' +
+          '  "needsContextConfirm": false\n' +
           '}\n' +
-          'Rules: wrap risky Roblox service/instance calls in pcall, avoid infinite blocking loops in testCode (tests MUST finish in under 2 seconds and return a string), and never output markdown fences outside the JSON.';
+          'Rules: keep testCode under 2 seconds with no infinite blocking loops, always return a string in testCode, and never wrap the outer JSON in markdown fences.';
 
         const userPrompt =
-          `Connected game: ${gameName || 'Not specified'}${placeId ? ` (PlaceId: ${placeId})` : ''}\n` +
+          `Confirmed context locked: ${confirmedContext?.game ? 'YES' : 'NO'}\n` +
+          `Live/Known game info: ${
+            effectiveGame
+              ? JSON.stringify(effectiveGame)
+              : gameName || placeId
+                ? JSON.stringify({ name: gameName, placeId })
+                : 'None yet'
+          }\n` +
+          `Live/Known player info: ${effectivePlayer ? JSON.stringify(effectivePlayer) : 'None yet'}\n` +
           `Preferred UI library: ${uiLib.name} (${uiLib.styleNote})\n` +
           (body.structure ? `Explored game structure:\n${trimStructureForPrompt(body.structure)}\n\n` : '') +
           (currentCode ? `Current script buffer:\n${currentCode}\n\n` : '') +
           (conversationContext ? `Recent conversation:\n${conversationContext}\n\n` : '') +
-          `User request:\n${message}`;
+          `User message:\n${message}`;
 
         const ai = await callChatCompletion(
           cfg,
@@ -663,7 +957,7 @@ export function registerRbxBridgeEditorRoutes(
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
           ],
-          { jsonMode: true, maxTokens: 3600, temperature: 0.3 }
+          { jsonMode: true, maxTokens: 3800, temperature: 0.42 }
         );
 
         if (!ai.ok) {
@@ -681,14 +975,24 @@ export function registerRbxBridgeEditorRoutes(
             doneItems: [],
             code: null,
             testCode: null,
-            notes: ['AI returned unstructured output; try asking again for runnable Luau.'],
+            notes: ['Output was unstructured — ask again if you want runnable Luau.'],
+            needsContextConfirm: false,
           };
+        }
+
+        // If AI explicitly asks to confirm game/player context and we hadn't looked it up yet, do it now!
+        if (parsed.needsContextConfirm === true && !contextCard) {
+          contextCard = await lookupLiveContext(
+            req.currentUser?.displayUsername || 'MCP Studio AI',
+            sessionId,
+            mentionedPlaceId
+          );
         }
 
         const reply =
           typeof parsed.reply === 'string' && parsed.reply.trim()
             ? parsed.reply.trim()
-            : 'Updated your Luau workspace.';
+            : 'All set — take a look at the script below.';
         const planTitle =
           typeof parsed.planTitle === 'string' && parsed.planTitle.trim()
             ? parsed.planTitle.trim().slice(0, 80)
@@ -809,6 +1113,7 @@ export function registerRbxBridgeEditorRoutes(
           testCode,
           notes,
           testResult,
+          contextCard,
         });
       } catch {
         res.status(500).json({ ok: false, error: 'Failed to process MCP Studio chat request.' });
