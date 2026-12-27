@@ -50,6 +50,7 @@ export type FortressSection =
   | 'component-lab'
   | 'number-lab'
   | 'rbx-bridge'
+  | 'mcp-studio'
   | 'rbx-bridge-editor'
   | 'rbx-bridge-sessions'
   | 'rbx-bridge-logs'

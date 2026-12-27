@@ -575,4 +575,244 @@ export function registerRbxBridgeEditorRoutes(
       }
     }
   );
+
+  router.post(
+    '/rbx-bridge/mcp-studio/chat',
+    adminMutationLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const cfg = await resolveAiConfig();
+        if (!cfg) {
+          res.status(503).json({
+            ok: false,
+            error: 'Set OPENAI_API_KEY (or OPENROUTER_API_KEY) on the server to chat with the MCP Studio AI builder.',
+          });
+          return;
+        }
+
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const message = typeof body.message === 'string' ? body.message.trim() : '';
+        if (!message) {
+          res.status(400).json({ ok: false, error: 'Message cannot be empty.' });
+          return;
+        }
+        if (message.length > 6000) {
+          res.status(400).json({ ok: false, error: 'Message exceeds 6,000 character limit.' });
+          return;
+        }
+
+        const sessionId =
+          typeof body.sessionId === 'string' && body.sessionId.trim()
+            ? body.sessionId.trim()
+            : undefined;
+        const autoTest = body.autoTest === true;
+        const uiLibId = String(body.uiLibrary || 'naero_minimal');
+        const uiLib = UI_LIBRARIES.find((u) => u.id === uiLibId) ?? UI_LIBRARIES[4];
+        const gameName =
+          typeof body.gameName === 'string' && body.gameName.trim()
+            ? body.gameName.trim().slice(0, 120)
+            : null;
+        const placeId = Number(body.placeId) > 0 ? Math.floor(Number(body.placeId)) : null;
+        const currentCode =
+          typeof body.currentCode === 'string' ? body.currentCode.slice(0, 28_000) : '';
+        const historyRaw = Array.isArray(body.history) ? body.history : [];
+        const history = historyRaw
+          .slice(-8)
+          .filter(
+            (item): item is { role: string; content: string } =>
+              Boolean(item) &&
+              typeof item === 'object' &&
+              typeof (item as { role?: unknown }).role === 'string' &&
+              typeof (item as { content?: unknown }).content === 'string'
+          )
+          .map((item) => ({
+            role: item.role === 'assistant' ? 'assistant' : 'user',
+            content: item.content.slice(0, 2400),
+          }));
+
+        const conversationContext = history
+          .map((h) => `${h.role.toUpperCase()}: ${h.content}`)
+          .join('\n\n');
+
+        const systemPrompt =
+          'You are the Naero MCP Studio AI — a sharp, friendly, fast Roblox Luau developer, debugger, and UI builder assistant. ' +
+          'You help developers build, inspect, fix, and test legitimate Luau scripts, custom UI menus, developer HUDs, camera/lighting tools, animation helpers, workspace diagnostics, and gameplay mechanics in games they own or test in. ' +
+          'Do NOT generate exploits, cheats, anti-cheat bypasses, or scripts designed to abuse or disrupt other players. If asked for something abusive or cheat-related, politely decline that part and offer a safe developer/testing alternative instead. ' +
+          'Respond ONLY with a valid JSON object matching this exact schema:\n' +
+          '{\n' +
+          '  "reply": "Short friendly message explaining what you did or answered",\n' +
+          '  "planTitle": "Short 2-5 word title for this build step",\n' +
+          '  "doneItems": ["Concrete item built or fixed", ...],\n' +
+          '  "code": "Full runnable Luau code string, or null if no code change was requested",\n' +
+          '  "testCode": "Safe quick Luau smoke-test returning a short summary string via return (...), or null if no test is needed",\n' +
+          '  "notes": ["Optional limitation, caveat, or next step"]\n' +
+          '}\n' +
+          'Rules: wrap risky Roblox service/instance calls in pcall, avoid infinite blocking loops in testCode (tests MUST finish in under 2 seconds and return a string), and never output markdown fences outside the JSON.';
+
+        const userPrompt =
+          `Connected game: ${gameName || 'Not specified'}${placeId ? ` (PlaceId: ${placeId})` : ''}\n` +
+          `Preferred UI library: ${uiLib.name} (${uiLib.styleNote})\n` +
+          (body.structure ? `Explored game structure:\n${trimStructureForPrompt(body.structure)}\n\n` : '') +
+          (currentCode ? `Current script buffer:\n${currentCode}\n\n` : '') +
+          (conversationContext ? `Recent conversation:\n${conversationContext}\n\n` : '') +
+          `User request:\n${message}`;
+
+        const ai = await callChatCompletion(
+          cfg,
+          [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          { jsonMode: true, maxTokens: 3600, temperature: 0.3 }
+        );
+
+        if (!ai.ok) {
+          res.status(502).json({ ok: false, error: ai.error });
+          return;
+        }
+
+        let parsed: Record<string, unknown> = {};
+        try {
+          parsed = JSON.parse(ai.text) as Record<string, unknown>;
+        } catch {
+          parsed = {
+            reply: ai.text.slice(0, 1200),
+            planTitle: 'Response',
+            doneItems: [],
+            code: null,
+            testCode: null,
+            notes: ['AI returned unstructured output; try asking again for runnable Luau.'],
+          };
+        }
+
+        const reply =
+          typeof parsed.reply === 'string' && parsed.reply.trim()
+            ? parsed.reply.trim()
+            : 'Updated your Luau workspace.';
+        const planTitle =
+          typeof parsed.planTitle === 'string' && parsed.planTitle.trim()
+            ? parsed.planTitle.trim().slice(0, 80)
+            : 'Build Step';
+        const doneItems = Array.isArray(parsed.doneItems)
+          ? parsed.doneItems
+              .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+              .map((x) => x.trim().slice(0, 160))
+              .slice(0, 10)
+          : [];
+        const notes = Array.isArray(parsed.notes)
+          ? parsed.notes
+              .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+              .map((x) => x.trim().slice(0, 200))
+              .slice(0, 8)
+          : [];
+        const codeRaw = typeof parsed.code === 'string' && parsed.code.trim() ? parsed.code : null;
+        const code = codeRaw ? stripMarkdownFences(codeRaw) : null;
+        const testCodeRaw =
+          typeof parsed.testCode === 'string' && parsed.testCode.trim() ? parsed.testCode : null;
+        const testCode = testCodeRaw ? stripMarkdownFences(testCodeRaw) : null;
+
+        let testResult: {
+          attempted: boolean;
+          passed: boolean;
+          status: 'completed' | 'failed' | 'timeout' | 'skipped';
+          output: string | null;
+          error: string | null;
+          durationMs: number | null;
+        } = {
+          attempted: false,
+          passed: false,
+          status: 'skipped',
+          output: null,
+          error: null,
+          durationMs: null,
+        };
+
+        const runnableForTest = testCode || null;
+        if (autoTest && runnableForTest) {
+          const sessions = await listBridgeSessions('connected');
+          const hasConnected = sessionId
+            ? sessions.some((s) => s.id === sessionId)
+            : sessions.length > 0;
+          if (!hasConnected) {
+            testResult = {
+              attempted: false,
+              passed: false,
+              status: 'skipped',
+              output: null,
+              error: 'No Roblox client session connected. Run the MCP loadstring to auto-test.',
+              durationMs: null,
+            };
+          } else {
+            const started = Date.now();
+            const queued = await enqueueBridgeCommand({
+              sessionId,
+              action: 'execute_lua',
+              args: { code: runnableForTest },
+              actorLabel: req.currentUser?.displayUsername || 'MCP Studio AI',
+            });
+            if (!queued.ok) {
+              testResult = {
+                attempted: true,
+                passed: false,
+                status: 'failed',
+                output: null,
+                error: queued.error,
+                durationMs: Date.now() - started,
+              };
+            } else {
+              const settled = await waitForBridgeCommandResult(queued.command.id, 12_000);
+              const elapsed = Date.now() - started;
+              if (!settled) {
+                testResult = {
+                  attempted: true,
+                  passed: false,
+                  status: 'timeout',
+                  output: null,
+                  error: 'Bridge test timed out waiting for the Roblox client.',
+                  durationMs: elapsed,
+                };
+              } else if (settled.status !== 'completed') {
+                testResult = {
+                  attempted: true,
+                  passed: false,
+                  status: settled.status === 'failed' ? 'failed' : 'timeout',
+                  output: null,
+                  error: settled.error || 'Execution failed on the Roblox client.',
+                  durationMs: elapsed,
+                };
+              } else {
+                const resultObj = settled.result as { output?: unknown } | null;
+                testResult = {
+                  attempted: true,
+                  passed: true,
+                  status: 'completed',
+                  output:
+                    resultObj && resultObj.output !== undefined
+                      ? String(resultObj.output)
+                      : 'OK',
+                  error: null,
+                  durationMs: elapsed,
+                };
+              }
+            }
+          }
+        }
+
+        res.json({
+          ok: true,
+          provider: cfg.provider,
+          model: cfg.model,
+          reply,
+          planTitle,
+          doneItems,
+          code,
+          testCode,
+          notes,
+          testResult,
+        });
+      } catch {
+        res.status(500).json({ ok: false, error: 'Failed to process MCP Studio chat request.' });
+      }
+    }
+  );
 }

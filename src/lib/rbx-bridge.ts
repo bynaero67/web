@@ -924,27 +924,34 @@ if existing then existing:Destroy() end
 local gui = Instance.new("ScreenGui")
 gui.Name = "NaeroRbxBridgeGui"
 gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.DisplayOrder = 999
 gui.Parent = parentGui
 
 local card = Instance.new("Frame")
-card.Size = UDim2.new(0, 272, 0, 74)
-card.Position = UDim2.new(1, -288, 1, -90)
-card.BackgroundColor3 = Color3.fromRGB(15, 16, 22)
+card.Name = "StatusPill"
+card.AnchorPoint = Vector2.new(0.5, 0)
+card.Size = UDim2.new(0, 196, 0, 30)
+card.Position = UDim2.new(0.5, 0, 0, 8)
+card.BackgroundColor3 = Color3.fromRGB(13, 14, 18)
+card.BackgroundTransparency = 0.08
 card.BorderSizePixel = 0
 card.Parent = gui
 
 local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 12)
+corner.CornerRadius = UDim.new(0, 8)
 corner.Parent = card
 
 local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(65, 71, 76)
+stroke.Color = Color3.fromRGB(56, 59, 66)
 stroke.Thickness = 1
+stroke.Transparency = 0.2
 stroke.Parent = card
 
 local dot = Instance.new("Frame")
-dot.Size = UDim2.new(0, 9, 0, 9)
-dot.Position = UDim2.new(0, 16, 0.5, -4)
+dot.Size = UDim2.new(0, 7, 0, 7)
+dot.AnchorPoint = Vector2.new(0, 0.5)
+dot.Position = UDim2.new(0, 10, 0.5, 0)
 dot.BackgroundColor3 = Color3.fromRGB(116, 122, 135)
 dot.BorderSizePixel = 0
 dot.Parent = card
@@ -954,40 +961,52 @@ dotCorner.CornerRadius = UDim.new(1, 0)
 dotCorner.Parent = dot
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -72, 0, 18)
-title.Position = UDim2.new(0, 34, 0, 18)
+title.Size = UDim2.new(0, 42, 1, 0)
+title.Position = UDim2.new(0, 22, 0, 0)
 title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
-title.TextSize = 13
+title.TextSize = 10
 title.TextColor3 = Color3.fromRGB(242, 241, 237)
 title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextYAlignment = Enum.TextYAlignment.Center
 title.Text = "NAERO"
 title.Parent = card
 
+local divider = Instance.new("Frame")
+divider.Size = UDim2.new(0, 1, 0, 12)
+divider.AnchorPoint = Vector2.new(0, 0.5)
+divider.Position = UDim2.new(0, 64, 0.5, 0)
+divider.BackgroundColor3 = Color3.fromRGB(56, 59, 66)
+divider.BorderSizePixel = 0
+divider.Parent = card
+
 local statusLabel = Instance.new("TextLabel")
-statusLabel.Size = UDim2.new(1, -72, 0, 16)
-statusLabel.Position = UDim2.new(0, 34, 0, 38)
+statusLabel.Size = UDim2.new(1, -98, 1, 0)
+statusLabel.Position = UDim2.new(0, 71, 0, 0)
 statusLabel.BackgroundTransparency = 1
 statusLabel.Font = Enum.Font.GothamMedium
-statusLabel.TextSize = 11
+statusLabel.TextSize = 9
 statusLabel.TextColor3 = Color3.fromRGB(163, 171, 184)
 statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.TextYAlignment = Enum.TextYAlignment.Center
+statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
 statusLabel.Text = "CONNECTING..."
 statusLabel.Parent = card
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 24, 0, 24)
-closeBtn.Position = UDim2.new(1, -34, 0, 10)
-closeBtn.BackgroundColor3 = Color3.fromRGB(33, 34, 36)
+closeBtn.Size = UDim2.new(0, 18, 0, 18)
+closeBtn.AnchorPoint = Vector2.new(1, 0.5)
+closeBtn.Position = UDim2.new(1, -6, 0.5, 0)
+closeBtn.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
 closeBtn.BorderSizePixel = 0
 closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 12
+closeBtn.TextSize = 10
 closeBtn.TextColor3 = Color3.fromRGB(163, 171, 184)
-closeBtn.Text = "X"
+closeBtn.Text = "×"
 closeBtn.Parent = card
 
 local closeCorner = Instance.new("UICorner")
-closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.CornerRadius = UDim.new(0, 5)
 closeCorner.Parent = closeBtn
 
 local active = true
@@ -1177,12 +1196,12 @@ local handshake = postJson("/api/rbx-bridge/handshake", {
 })
 
 if not handshake or handshake.statusCode ~= 200 or not handshake.data or handshake.data.connected ~= true then
-    setVisualState("CONNECTION FAILED", Color3.fromRGB(220, 38, 38))
+    setVisualState("FAILED", Color3.fromRGB(220, 38, 38))
     return
 end
 
 sessionId = handshake.data.sessionId
-setVisualState("RBX BRIDGE CONNECTED", Color3.fromRGB(34, 197, 94))
+setVisualState("CONNECTED", Color3.fromRGB(34, 197, 94))
 
 task.spawn(function()
     local elapsed = 0
@@ -1212,9 +1231,9 @@ task.spawn(function()
             elapsed = 0
             local hb = postJson("/api/rbx-bridge/heartbeat", { sessionId = sessionId })
             if hb and hb.statusCode == 200 and hb.data and hb.data.connected == true then
-                setVisualState("RBX BRIDGE CONNECTED", Color3.fromRGB(34, 197, 94))
+                setVisualState("CONNECTED", Color3.fromRGB(34, 197, 94))
             else
-                setVisualState("HEARTBEAT LOST", Color3.fromRGB(217, 119, 6))
+                setVisualState("LOST", Color3.fromRGB(217, 119, 6))
             end
         end
     end

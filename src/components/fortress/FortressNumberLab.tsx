@@ -10,12 +10,14 @@ import {
   Plus,
   RotateCcw,
   Shuffle,
+  Zap,
 } from 'lucide-react';
 import { cn } from '../../lib/designSystem';
 import {
   BlurRollNumber,
   type BlurRollDirection,
   type BlurRollStyle,
+  type BlurRollUpdateMode,
 } from '../ui/BlurRollNumber';
 import { Button } from '../ui/Button';
 import { StandardSlider } from '../sliders';
@@ -40,7 +42,7 @@ const FORMAT_PRESETS: FormatPreset[] = [
   {
     id: 'integer',
     label: 'Integer',
-    sampleValue: 14820,
+    sampleValue: 1,
     prefix: '',
     suffix: '',
     decimals: 0,
@@ -100,9 +102,10 @@ const FORMAT_PRESETS: FormatPreset[] = [
 ];
 
 const STYLE_OPTIONS: Array<{ id: BlurRollStyle; label: string; caption: string }> = [
-  { id: 'blur-under', label: 'Blur Under', caption: 'Feathered rise from underneath' },
+  { id: 'odometer', label: 'Odometer', caption: 'Full vertical blur reel' },
+  { id: 'blur-under', label: 'Blur Under', caption: 'Feathered rise from under' },
   { id: 'cascade', label: 'Cascade', caption: 'Deep left-to-right wave' },
-  { id: 'slot-roll', label: 'Slot Roll', caption: 'Tight counter tick' },
+  { id: 'slot-roll', label: 'Slot Roll', caption: 'Tight rapid tick' },
 ];
 
 interface SampleKpi {
@@ -115,21 +118,29 @@ interface SampleKpi {
 }
 
 const INITIAL_KPIS: SampleKpi[] = [
-  { label: 'Active Sessions', value: 128, note: 'Preview counter' },
-  { label: 'Validated Keys', value: 8492, note: 'Preview counter' },
-  { label: 'Loader Requests', value: 64218, note: 'Preview counter' },
-  { label: 'Success Rate', value: 99.7, suffix: '%', decimals: 1, note: 'Preview counter' },
+  { label: 'Active Sessions', value: 128, note: 'Preview' },
+  { label: 'Validated Keys', value: 8492, note: 'Preview' },
+  { label: 'Loader Requests', value: 64218, note: 'Preview' },
+  { label: 'Success Rate', value: 99.7, suffix: '%', decimals: 1, note: 'Preview' },
 ];
 
 const DEFAULTS = {
-  blurPx: 11,
-  duration: 0.58,
-  staggerMs: 36,
-  risePercent: 108,
-  motionStyle: 'blur-under' as BlurRollStyle,
+  blurPx: 12,
+  duration: 0.68,
+  staggerMs: 42,
+  risePercent: 112,
+  motionStyle: 'odometer' as BlurRollStyle,
   direction: 'up' as BlurRollDirection,
+  updateMode: 'all' as BlurRollUpdateMode,
   softMask: true,
+  focusFlash: true,
 };
+
+interface DeltaBurst {
+  id: number;
+  text: string;
+  positive: boolean;
+}
 
 export function FortressNumberLab() {
   const shouldReduce = useReducedMotion();
@@ -137,6 +148,8 @@ export function FortressNumberLab() {
   const [value, setValue] = useState<number>(FORMAT_PRESETS[0].sampleValue);
   const [customInput, setCustomInput] = useState<string>(String(FORMAT_PRESETS[0].sampleValue));
   const [replayKey, setReplayKey] = useState<number>(1);
+  const [pulseKey, setPulseKey] = useState<number>(0);
+  const [deltaBurst, setDeltaBurst] = useState<DeltaBurst | null>(null);
   const [kpis, setKpis] = useState<SampleKpi[]>(INITIAL_KPIS);
 
   const [blurPx, setBlurPx] = useState<number>(DEFAULTS.blurPx);
@@ -145,7 +158,9 @@ export function FortressNumberLab() {
   const [risePercent, setRisePercent] = useState<number>(DEFAULTS.risePercent);
   const [motionStyle, setMotionStyle] = useState<BlurRollStyle>(DEFAULTS.motionStyle);
   const [direction, setDirection] = useState<BlurRollDirection>(DEFAULTS.direction);
+  const [updateMode, setUpdateMode] = useState<BlurRollUpdateMode>(DEFAULTS.updateMode);
   const [softMask, setSoftMask] = useState<boolean>(DEFAULTS.softMask);
+  const [focusFlash, setFocusFlash] = useState<boolean>(DEFAULTS.focusFlash);
 
   const [autoTick, setAutoTick] = useState<boolean>(false);
   const [showCode, setShowCode] = useState<boolean>(false);
@@ -158,27 +173,61 @@ export function FortressNumberLab() {
 
   const presetRef = useRef(preset);
   presetRef.current = preset;
+  const burstTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
+    };
+  }, []);
+
+  const flashDelta = useCallback((diff: number) => {
+    if (diff === 0) return;
+    const p = presetRef.current;
+    const abs = Math.abs(diff);
+    const numStr = p.compact
+      ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(abs)
+      : new Intl.NumberFormat('en-US', {
+          minimumFractionDigits: p.decimals,
+          maximumFractionDigits: p.decimals,
+        }).format(abs);
+    const text = `${diff > 0 ? '+' : '−'}${p.prefix}${numStr}${p.suffix}`;
+    setDeltaBurst({ id: Date.now() + Math.random(), text, positive: diff > 0 });
+    setPulseKey((k) => k + 1);
+    if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
+    burstTimerRef.current = window.setTimeout(() => setDeltaBurst(null), 1150);
+  }, []);
 
   const triggerReplay = useCallback(() => {
     setReplayKey((k) => k + 1);
+    setPulseKey((k) => k + 1);
   }, []);
 
-  const applyValue = useCallback((next: number, roundDecimals?: number) => {
-    const d = roundDecimals ?? presetRef.current.decimals;
-    const clamped =
-      presetRef.current.id === 'percent'
-        ? Math.min(100, Math.max(0, next))
-        : Math.max(0, next);
-    const formatted = Number(clamped.toFixed(d));
-    setValue(formatted);
-    setCustomInput(String(formatted));
-  }, []);
+  const applyValue = useCallback(
+    (next: number, roundDecimals?: number, showBurst = true) => {
+      const d = roundDecimals ?? presetRef.current.decimals;
+      const clamped =
+        presetRef.current.id === 'percent'
+          ? Math.min(100, Math.max(0, next))
+          : Math.max(0, next);
+      const rounded = Number(clamped.toFixed(d));
+      setValue((prev) => {
+        if (showBurst && rounded !== prev) {
+          flashDelta(Number((rounded - prev).toFixed(d)));
+        }
+        return rounded;
+      });
+      setCustomInput(String(rounded));
+    },
+    [flashDelta]
+  );
 
   const bumpKpis = useCallback((mode: 'spike' | 'tick') => {
     setKpis((prev) =>
       prev.map((item, idx) => {
         if (idx === 3) {
-          const delta = mode === 'spike' ? (Math.random() - 0.35) * 0.8 : (Math.random() - 0.45) * 0.2;
+          const delta =
+            mode === 'spike' ? (Math.random() - 0.35) * 0.8 : (Math.random() - 0.45) * 0.2;
           const next = Math.min(100, Math.max(91.2, item.value + delta));
           return { ...item, value: Number(next.toFixed(1)) };
         }
@@ -198,7 +247,23 @@ export function FortressNumberLab() {
     setPresetId(found.id);
     setValue(found.sampleValue);
     setCustomInput(String(found.sampleValue));
+    setDeltaBurst(null);
     setReplayKey((k) => k + 1);
+    setPulseKey((k) => k + 1);
+  };
+
+  const handleJumpDemo = () => {
+    setPresetId('integer');
+    setDeltaBurst(null);
+    setValue(1);
+    setCustomInput('1');
+    setReplayKey((k) => k + 1);
+    window.setTimeout(() => {
+      setValue(1001);
+      setCustomInput('1001');
+      flashDelta(1000);
+      bumpKpis('spike');
+    }, 340);
   };
 
   const handleRandomSpike = () => {
@@ -218,17 +283,21 @@ export function FortressNumberLab() {
 
   const handleReset = () => {
     setAutoTick(false);
+    setDeltaBurst(null);
     setBlurPx(DEFAULTS.blurPx);
     setDuration(DEFAULTS.duration);
     setStaggerMs(DEFAULTS.staggerMs);
     setRisePercent(DEFAULTS.risePercent);
     setMotionStyle(DEFAULTS.motionStyle);
     setDirection(DEFAULTS.direction);
+    setUpdateMode(DEFAULTS.updateMode);
     setSoftMask(DEFAULTS.softMask);
+    setFocusFlash(DEFAULTS.focusFlash);
     setValue(preset.sampleValue);
     setCustomInput(String(preset.sampleValue));
     setKpis(INITIAL_KPIS);
     setReplayKey((k) => k + 1);
+    setPulseKey((k) => k + 1);
   };
 
   const handleApplyCustom = () => {
@@ -237,6 +306,7 @@ export function FortressNumberLab() {
     if (Number.isFinite(parsed)) {
       applyValue(parsed);
       setReplayKey((k) => k + 1);
+      setPulseKey((k) => k + 1);
     }
   };
 
@@ -249,22 +319,25 @@ export function FortressNumberLab() {
           const next = Math.min(100, Math.max(92, prev + (Math.random() - 0.45) * 0.4));
           const rounded = Number(next.toFixed(1));
           setCustomInput(String(rounded));
+          flashDelta(Number((rounded - prev).toFixed(1)));
           return rounded;
         }
         if (p.id === 'latency') {
           const next = Math.max(12, Math.min(180, prev + Math.round((Math.random() - 0.5) * 14)));
           setCustomInput(String(next));
+          flashDelta(next - prev);
           return next;
         }
         const delta = Math.max(1, Math.round(Math.random() * p.stepMed));
         const rounded = Number((prev + delta).toFixed(p.decimals));
         setCustomInput(String(rounded));
+        flashDelta(delta);
         return rounded;
       });
       bumpKpis('tick');
-    }, 1500);
+    }, 1600);
     return () => window.clearInterval(id);
-  }, [autoTick, bumpKpis]);
+  }, [autoTick, bumpKpis, flashDelta]);
 
   const usageSnippet = useMemo(() => {
     const props: string[] = [`value={${value}}`];
@@ -274,13 +347,27 @@ export function FortressNumberLab() {
     if (preset.compact) props.push(`compact`);
     if (motionStyle !== 'blur-under') props.push(`motionStyle="${motionStyle}"`);
     if (direction !== 'up') props.push(`direction="${direction}"`);
-    if (blurPx !== 10) props.push(`blurPx={${blurPx}}`);
-    if (duration !== 0.56) props.push(`duration={${Number(duration.toFixed(2))}}`);
-    if (staggerMs !== 36) props.push(`stagger={${Number((staggerMs / 1000).toFixed(3))}}`);
-    if (risePercent !== 105) props.push(`risePercent={${risePercent}}`);
+    if (updateMode !== 'all') props.push(`updateMode="${updateMode}"`);
+    if (blurPx !== 11) props.push(`blurPx={${blurPx}}`);
+    if (duration !== 0.62) props.push(`duration={${Number(duration.toFixed(2))}}`);
+    if (staggerMs !== 40) props.push(`stagger={${Number((staggerMs / 1000).toFixed(3))}}`);
+    if (risePercent !== 110) props.push(`risePercent={${risePercent}}`);
     if (!softMask) props.push(`softMask={false}`);
+    if (!focusFlash) props.push(`focusFlash={false}`);
     return `import { BlurRollNumber } from '../components/ui/BlurRollNumber';\n\n<BlurRollNumber\n  ${props.join('\n  ')}\n/>`;
-  }, [value, preset, motionStyle, direction, blurPx, duration, staggerMs, risePercent, softMask]);
+  }, [
+    value,
+    preset,
+    motionStyle,
+    direction,
+    updateMode,
+    blurPx,
+    duration,
+    staggerMs,
+    risePercent,
+    softMask,
+    focusFlash,
+  ]);
 
   const copySnippet = async () => {
     try {
@@ -304,7 +391,7 @@ export function FortressNumberLab() {
             Number Reveal Test
           </h1>
           <p className="mt-1.5 text-sm text-[#92949A] max-w-2xl">
-            Preview digits rising from underneath with feathered vertical blur. Adjust timing, blur depth, and stagger live before reusing across Fortress.
+            Every digit rolls upward through vertical blur with staggered reel timing, feathered masking, and smooth baseline expansion.
           </p>
         </div>
 
@@ -364,28 +451,54 @@ export function FortressNumberLab() {
           <span>{duration.toFixed(2)}s</span>
           <span aria-hidden="true">·</span>
           <span>{staggerMs}ms stagger</span>
+          <span aria-hidden="true">·</span>
+          <span>{updateMode === 'all' ? 'All digits' : 'Changed only'}</span>
         </div>
       </div>
 
       {/* Focal Hero Stage */}
       <section className="relative overflow-hidden border border-[#24262B] bg-[#0D0E10]">
-        {/* Restrained atmospheric backlight behind the baseline */}
-        <div
+        {/* Atmospheric bottom emergence backlight */}
+        <motion.div
+          key={`glow-${pulseKey}`}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-[-28%] h-[68%] bg-[radial-gradient(ellipse_55%_65%_at_50%_65%,rgba(181,31,50,0.14),rgba(242,241,237,0.03)_42%,transparent_72%)]"
+          initial={shouldReduce ? false : { opacity: 0.95, scale: 1.06 }}
+          animate={{ opacity: 0.55, scale: 1 }}
+          transition={{ duration: 0.95, ease: [0.16, 1, 0.3, 1] }}
+          className="pointer-events-none absolute inset-x-0 bottom-[-26%] h-[74%] bg-[radial-gradient(ellipse_52%_68%_at_50%_66%,rgba(181,31,50,0.22),rgba(242,241,237,0.05)_44%,transparent_74%)]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_65%_65%_at_50%_48%,#000_25%,transparent_88%)]"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.022)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.022)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_66%_66%_at_50%_48%,#000_25%,transparent_88%)]"
         />
 
         <div className="relative z-10 px-6 sm:px-10 pt-14 pb-10 sm:pt-20 sm:pb-12 flex flex-col items-center text-center">
-          <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#666A73] mb-6">
-            {STYLE_OPTIONS.find((s) => s.id === motionStyle)?.label} · {preset.label} Preview
-          </p>
+          {/* Eyebrow + Floating Delta Burst */}
+          <div className="relative h-6 mb-5 flex items-center justify-center">
+            <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#666A73]">
+              {STYLE_OPTIONS.find((s) => s.id === motionStyle)?.label} · {preset.label} Preview
+            </p>
+            <AnimatePresence>
+              {deltaBurst && !shouldReduce && (
+                <motion.span
+                  key={deltaBurst.id}
+                  initial={{ opacity: 0, y: 12, filter: 'blur(6px)', scale: 0.92 }}
+                  animate={{ opacity: 1, y: -22, filter: 'blur(0px)', scale: 1 }}
+                  exit={{ opacity: 0, y: -38, filter: 'blur(6px)', scale: 0.96 }}
+                  transition={{ duration: 0.52, ease: [0.16, 1, 0.3, 1] }}
+                  className={cn(
+                    'absolute pointer-events-none font-mono text-xs font-medium tracking-wider tabular-nums whitespace-nowrap',
+                    deltaBurst.positive ? 'text-[#F2F1ED]' : 'text-[#B51F32]'
+                  )}
+                >
+                  {deltaBurst.text}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
 
           {/* The Stage Display */}
-          <div className="min-h-[5.5rem] sm:min-h-[7.2rem] flex items-center justify-center">
+          <div className="min-h-[6rem] sm:min-h-[7.6rem] flex items-center justify-center">
             <BlurRollNumber
               value={value}
               prefix={preset.prefix}
@@ -399,23 +512,45 @@ export function FortressNumberLab() {
               replayKey={replayKey}
               motionStyle={motionStyle}
               direction={direction}
+              updateMode={updateMode}
               softMask={softMask}
-              className="font-display font-semibold tracking-[-0.04em] text-[#F2F1ED] text-[clamp(3rem,8.5vw,6.4rem)] leading-none"
-              affixClassName="text-[#92949A] font-normal tracking-normal text-[0.68em] px-[0.04em]"
+              focusFlash={focusFlash}
+              className="font-display font-semibold tracking-[-0.04em] text-[#F2F1ED] text-[clamp(3.2rem,9vw,6.8rem)] leading-none"
+              affixClassName="text-[#92949A] font-normal tracking-normal text-[0.66em] px-[0.04em]"
             />
           </div>
 
-          {/* Crisp emergence baseline rule */}
-          <div
-            aria-hidden="true"
-            className="mt-7 w-full max-w-md h-px bg-gradient-to-r from-transparent via-[#383B42] to-transparent"
-          />
+          {/* Emergence baseline horizon with reactive center pulse */}
+          <div className="relative mt-7 w-full max-w-md h-px overflow-hidden bg-gradient-to-r from-transparent via-[#383B42] to-transparent">
+            <motion.div
+              key={`pulse-${pulseKey}`}
+              aria-hidden="true"
+              initial={shouldReduce ? false : { scaleX: 0.15, opacity: 1 }}
+              animate={{ scaleX: 1, opacity: 0 }}
+              transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
+              className="absolute inset-0 origin-center bg-gradient-to-r from-transparent via-[#F2F1ED] to-transparent"
+            />
+          </div>
 
           {/* Stage Action Bar */}
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
-              onClick={() => applyValue(value - preset.stepMed)}
+              onClick={handleJumpDemo}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 border border-[#B51F32]/70 bg-[#B51F32]/12 text-xs font-medium text-[#F2F1ED] hover:bg-[#B51F32]/22 hover:border-[#B51F32] transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+            >
+              <Zap className="w-3.5 h-3.5 text-[#F2F1ED]" />
+              <span>1 → 1,001</span>
+            </button>
+
+            <span aria-hidden="true" className="hidden sm:inline-block h-5 w-px bg-[#24262B] mx-0.5" />
+
+            <button
+              type="button"
+              onClick={() => {
+                applyValue(value - preset.stepMed);
+                bumpKpis('tick');
+              }}
               className="inline-flex items-center gap-1.5 h-9 px-3 border border-[#24262B] bg-[#141518] text-xs font-mono tabular-nums text-[#D8D8D5] hover:border-[#383B42] hover:text-[#F2F1ED] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Minus className="w-3.5 h-3.5 text-[#666A73]" />
@@ -423,7 +558,10 @@ export function FortressNumberLab() {
             </button>
             <button
               type="button"
-              onClick={() => applyValue(value + preset.stepSmall)}
+              onClick={() => {
+                applyValue(value + preset.stepSmall);
+                bumpKpis('tick');
+              }}
               className="inline-flex items-center gap-1.5 h-9 px-3 border border-[#24262B] bg-[#141518] text-xs font-mono tabular-nums text-[#D8D8D5] hover:border-[#383B42] hover:text-[#F2F1ED] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 text-[#666A73]" />
@@ -431,7 +569,10 @@ export function FortressNumberLab() {
             </button>
             <button
               type="button"
-              onClick={() => applyValue(value + preset.stepMed)}
+              onClick={() => {
+                applyValue(value + preset.stepMed);
+                bumpKpis('tick');
+              }}
               className="inline-flex items-center gap-1.5 h-9 px-3 border border-[#24262B] bg-[#141518] text-xs font-mono tabular-nums text-[#D8D8D5] hover:border-[#383B42] hover:text-[#F2F1ED] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 text-[#666A73]" />
@@ -439,19 +580,22 @@ export function FortressNumberLab() {
             </button>
             <button
               type="button"
-              onClick={() => applyValue(value + preset.stepLarge)}
+              onClick={() => {
+                applyValue(value + preset.stepLarge);
+                bumpKpis('spike');
+              }}
               className="inline-flex items-center gap-1.5 h-9 px-3 border border-[#24262B] bg-[#141518] text-xs font-mono tabular-nums text-[#D8D8D5] hover:border-[#383B42] hover:text-[#F2F1ED] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 text-[#666A73]" />
               <span>{preset.stepLarge.toLocaleString()}</span>
             </button>
 
-            <span aria-hidden="true" className="hidden sm:inline-block h-5 w-px bg-[#24262B] mx-1" />
+            <span aria-hidden="true" className="hidden sm:inline-block h-5 w-px bg-[#24262B] mx-0.5" />
 
             <button
               type="button"
               onClick={handleRandomSpike}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 border border-[#24262B] bg-[#141518] text-xs font-medium text-[#F2F1ED] hover:border-[#B51F32] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 border border-[#24262B] bg-[#141518] text-xs font-medium text-[#F2F1ED] hover:border-[#383B42] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Shuffle className="w-3.5 h-3.5 text-[#92949A]" />
               <span>Random Jump</span>
@@ -530,7 +674,9 @@ export function FortressNumberLab() {
                 replayKey={replayKey}
                 motionStyle={motionStyle}
                 direction={direction}
+                updateMode={updateMode}
                 softMask={softMask}
+                focusFlash={focusFlash}
                 affixClassName="text-[#92949A] text-[0.72em] font-normal"
               />
             </div>
@@ -540,7 +686,7 @@ export function FortressNumberLab() {
 
       {/* Motion & Value Tuning Deck */}
       <section className="grid grid-cols-1 lg:grid-cols-12 border border-[#24262B] bg-[#0D0E10]">
-        {/* Left: Style + Custom Value */}
+        {/* Left: Style + Custom Value + Toggles */}
         <div className="lg:col-span-5 p-6 border-b lg:border-b-0 lg:border-r border-[#24262B] space-y-6">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
@@ -555,7 +701,7 @@ export function FortressNumberLab() {
                 Reset Defaults
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {STYLE_OPTIONS.map((opt) => {
                 const active = opt.id === motionStyle;
                 return (
@@ -564,7 +710,7 @@ export function FortressNumberLab() {
                     type="button"
                     onClick={() => {
                       setMotionStyle(opt.id);
-                      setReplayKey((k) => k + 1);
+                      triggerReplay();
                     }}
                     className={cn(
                       'text-left p-3 border transition-colors cursor-pointer',
@@ -616,16 +762,26 @@ export function FortressNumberLab() {
             </div>
           </div>
 
-          <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-[#24262B]">
+          <div className="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-[#24262B]">
+            <NaeroToggle
+              checked={updateMode === 'all'}
+              onCheckedChange={(checked) => setUpdateMode(checked ? 'all' : 'changed')}
+              label="Move all digits"
+            />
             <NaeroToggle
               checked={direction === 'up'}
               onCheckedChange={(checked) => setDirection(checked ? 'up' : 'auto')}
-              label="Always rise from under"
+              label="Always rise up"
             />
             <NaeroToggle
               checked={softMask}
               onCheckedChange={setSoftMask}
               label="Soft edge haze"
+            />
+            <NaeroToggle
+              checked={focusFlash}
+              onCheckedChange={setFocusFlash}
+              label="Focus sheen"
             />
           </div>
         </div>
@@ -643,8 +799,8 @@ export function FortressNumberLab() {
           />
           <StandardSlider
             label={`Settle Duration (${duration.toFixed(2)}s)`}
-            min={0.22}
-            max={1.2}
+            min={0.24}
+            max={1.3}
             step={0.02}
             value={duration}
             unit="s"
@@ -653,7 +809,7 @@ export function FortressNumberLab() {
           <StandardSlider
             label={`Digit Stagger (${staggerMs}ms)`}
             min={0}
-            max={85}
+            max={90}
             step={2}
             value={staggerMs}
             unit="ms"
@@ -662,7 +818,7 @@ export function FortressNumberLab() {
           <StandardSlider
             label={`Rise Distance (${risePercent}%)`}
             min={40}
-            max={135}
+            max={140}
             step={5}
             value={risePercent}
             unit="%"
