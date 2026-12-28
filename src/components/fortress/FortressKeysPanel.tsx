@@ -27,6 +27,7 @@ import { NaeroDropdown } from '../dropdowns';
 import { NaeroInput } from '../inputs';
 import {
   formatRemainingTime,
+  isLifetimeExpiry,
   KEY_CARD_VARIANTS,
   KeyCard,
   type KeyCardData,
@@ -69,6 +70,8 @@ export function FortressKeysManagementPanel() {
   const [editNotes, setEditNotes] = useState('');
   const [editStatus, setEditStatus] = useState('active');
   const [editMaxUses, setEditMaxUses] = useState('1');
+  const [editExpirationMode, setEditExpirationMode] = useState<'keep' | 'lifetime' | 'hours'>('keep');
+  const [editExpirationHours, setEditExpirationHours] = useState('24');
   const [busyId, setBusyId] = useState<string | null>(null);
   const { toast } = useToast();
 
@@ -91,15 +94,19 @@ export function FortressKeysManagementPanel() {
   const filteredAndSorted = useMemo(() => {
     const now = Date.now();
     const list = keys.filter((k) => {
+      const lifetime = isLifetimeExpiry(k.expiresAt);
       const exp = new Date(k.expiresAt).getTime();
+      if (expiryFilter === 'lifetime') {
+        return lifetime;
+      }
       if (expiryFilter === 'expiring_24h') {
-        return Number.isFinite(exp) && exp > now && exp - now <= 24 * 60 * 60 * 1000;
+        return !lifetime && Number.isFinite(exp) && exp > now && exp - now <= 24 * 60 * 60 * 1000;
       }
       if (expiryFilter === 'active_future') {
-        return Number.isFinite(exp) && exp > now;
+        return lifetime || (Number.isFinite(exp) && exp > now);
       }
       if (expiryFilter === 'expired') {
-        return Number.isFinite(exp) && exp <= now;
+        return !lifetime && Number.isFinite(exp) && exp <= now;
       }
       return true;
     });
@@ -202,13 +209,22 @@ export function FortressKeysManagementPanel() {
     e.preventDefault();
     if (!editingKey) return;
     setBusyId(editingKey.id);
+    const payload: Record<string, unknown> = {
+      notes: editNotes,
+      status: editStatus,
+      maxUses: Number(editMaxUses) || 0,
+    };
+    if (editExpirationMode === 'lifetime') {
+      payload.lifetime = true;
+      payload.expirationHours = 0;
+    } else if (editExpirationMode === 'hours') {
+      const hrs = Number(editExpirationHours);
+      payload.expirationHours = Number.isFinite(hrs) && hrs === 0 ? 0 : Math.max(1, hrs || 24);
+      if (payload.expirationHours === 0) payload.lifetime = true;
+    }
     const res = await apiFetch(`/api/fortress/keys/${editingKey.id}`, {
       method: 'PATCH',
-      body: JSON.stringify({
-        notes: editNotes,
-        status: editStatus,
-        maxUses: Number(editMaxUses) || 0,
-      }),
+      body: JSON.stringify(payload),
     });
     if (res.ok) {
       toast({ type: 'success', title: 'Key Updated', description: editingKey.keyPreview });
@@ -242,7 +258,7 @@ export function FortressKeysManagementPanel() {
         k.usageCount,
         k.maxUses,
         k.createdAt,
-        k.expiresAt,
+        isLifetimeExpiry(k.expiresAt) ? 'never' : k.expiresAt,
       ]
         .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
         .join(',')
@@ -374,6 +390,7 @@ export function FortressKeysManagementPanel() {
             onChange={setExpiryFilter}
             options={[
               { value: 'all', label: 'Any Expiration' },
+              { value: 'lifetime', label: 'Lifetime Only (∞)' },
               { value: 'expiring_24h', label: 'Expiring ≤ 24h' },
               { value: 'active_future', label: 'Not Expired' },
               { value: 'expired', label: 'Expired Only' },
@@ -547,6 +564,8 @@ export function FortressKeysManagementPanel() {
                           setEditNotes(item.notes || '');
                           setEditStatus(item.rawStatus);
                           setEditMaxUses(String(item.maxUses));
+                          setEditExpirationMode('keep');
+                          setEditExpirationHours('24');
                         }}
                         aria-label={`Edit key ${item.keyPreview}`}
                       >
@@ -637,6 +656,8 @@ export function FortressKeysManagementPanel() {
                   setEditNotes(inspectedKey.notes || '');
                   setEditStatus(inspectedKey.rawStatus);
                   setEditMaxUses(String(inspectedKey.maxUses));
+                  setEditExpirationMode('keep');
+                  setEditExpirationHours('24');
                   setInspectedKey(null);
                 }}
               >
@@ -669,7 +690,7 @@ export function FortressKeysManagementPanel() {
                 ['Owner', inspectedKey.redeemedUsername || inspectedKey.username || 'Unassigned'],
                 ['Loader Version', inspectedKey.allowedLoaderVersion || 'Any'],
                 ['Created', new Date(inspectedKey.createdAt).toLocaleString()],
-                ['Expires', new Date(inspectedKey.expiresAt).toLocaleString()],
+                ['Expires', isLifetimeExpiry(inspectedKey.expiresAt) ? 'Never (Lifetime)' : new Date(inspectedKey.expiresAt).toLocaleString()],
                 ['Redeemed At', inspectedKey.redeemedAt ? new Date(inspectedKey.redeemedAt).toLocaleString() : '—'],
                 ['Last Validated', inspectedKey.lastValidatedAt ? new Date(inspectedKey.lastValidatedAt).toLocaleString() : '—'],
               ].map(([k, v]) => (
@@ -761,6 +782,25 @@ export function FortressKeysManagementPanel() {
               value={editMaxUses}
               onChange={(e) => setEditMaxUses(e.target.value)}
             />
+            <NaeroDropdown
+              label="Expiration"
+              value={editExpirationMode}
+              onChange={(val) => setEditExpirationMode(val as 'keep' | 'lifetime' | 'hours')}
+              options={[
+                { value: 'keep', label: `Keep current (${isLifetimeExpiry(editingKey.expiresAt) ? 'Lifetime ∞' : formatRemainingTime(editingKey.expiresAt)})` },
+                { value: 'lifetime', label: 'Lifetime — Never Expires (∞)' },
+                { value: 'hours', label: 'Set Duration (Hours from now)' },
+              ]}
+            />
+            {editExpirationMode === 'hours' && (
+              <Input
+                label="Expiration (Hours · 0 = ∞)"
+                type="number"
+                min={0}
+                value={editExpirationHours}
+                onChange={(e) => setEditExpirationHours(e.target.value)}
+              />
+            )}
             <Input
               label="Admin Notes"
               value={editNotes}
@@ -786,6 +826,7 @@ export function FortressKeyGeneratorPanel() {
   const [count, setCount] = useState('5');
   const [prefix, setPrefix] = useState('NR');
   const [expirationHours, setExpirationHours] = useState('24');
+  const [lifetime, setLifetime] = useState(false);
   const [maxUses, setMaxUses] = useState('1');
   const [planId, setPlanId] = useState('plan-24h');
   const [tier, setTier] = useState('Fortress');
@@ -809,6 +850,9 @@ export function FortressKeyGeneratorPanel() {
   const handleGenerate = async (e: FormEvent) => {
     e.preventDefault();
     setGenerating(true);
+    const trimmedExp = expirationHours.trim();
+    const parsedExp = trimmedExp === '' ? 24 : Number(trimmedExp);
+    const isInf = lifetime || parsedExp === 0;
     const res = await apiFetch<{
       generated?: Array<{ id: string; plaintextKey: string; expiresAt: string; tier: string }>;
       error?: string;
@@ -817,7 +861,8 @@ export function FortressKeyGeneratorPanel() {
       body: JSON.stringify({
         count: Number(count) || 1,
         prefix,
-        expirationHours: Number(expirationHours) || 24,
+        expirationHours: isInf ? 0 : Math.max(1, Number.isFinite(parsedExp) ? parsedExp : 24),
+        lifetime: isInf,
         maxUses: Number(maxUses ?? 1),
         planId: planId || null,
         tier,
@@ -852,7 +897,10 @@ export function FortressKeyGeneratorPanel() {
   const exportTxt = () => {
     if (generated.length === 0) return;
     const content = generated
-      .map((g) => `${g.plaintextKey} | ${g.tier} | expires ${new Date(g.expiresAt).toISOString()}`)
+      .map(
+        (g) =>
+          `${g.plaintextKey} | ${g.tier} | expires ${isLifetimeExpiry(g.expiresAt) ? 'never (lifetime)' : new Date(g.expiresAt).toISOString()}`
+      )
       .join('\n');
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -894,14 +942,37 @@ export function FortressKeyGeneratorPanel() {
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Input
-            label="Expiration (Hours)"
-            type="number"
-            min={1}
-            max={8760}
-            value={expirationHours}
-            onChange={(e) => setExpirationHours(e.target.value)}
-          />
+          <div className="space-y-1.5">
+            <Input
+              label="Expiration (Hours · 0 = ∞)"
+              type="number"
+              min={0}
+              disabled={lifetime}
+              value={lifetime ? '0' : expirationHours}
+              onChange={(e) => {
+                setLifetime(e.target.value === '0');
+                setExpirationHours(e.target.value);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setLifetime((prev) => {
+                  const next = !prev;
+                  setExpirationHours(next ? '0' : '24');
+                  return next;
+                });
+              }}
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[11px] font-mono px-2 py-1 rounded-md border transition-colors cursor-pointer',
+                lifetime
+                  ? 'border-[#F2F1ED]/40 bg-[#F2F1ED]/10 text-[#F2F1ED]'
+                  : 'border-[#24262B] bg-[#0D0E10] text-[#747A87] hover:text-[#D8D8D5] hover:border-[#383B42]'
+              )}
+            >
+              <span>{lifetime ? '∞ Lifetime (Never Expires)' : 'Set Lifetime (∞)'}</span>
+            </button>
+          </div>
           <Input
             label="Max Uses (0 = ∞)"
             type="number"
@@ -996,7 +1067,12 @@ export function FortressKeyGeneratorPanel() {
                 key={g.id}
                 className="rounded-xl bg-[#08090B] border border-[#24262B] px-3.5 py-2.5 flex items-center justify-between gap-3"
               >
-                <code className="font-mono text-xs text-white select-all">{g.plaintextKey}</code>
+                <div className="min-w-0 flex items-center gap-3">
+                  <code className="font-mono text-xs text-white select-all truncate">{g.plaintextKey}</code>
+                  <span className="text-[10px] font-mono text-[#747A87] shrink-0">
+                    {isLifetimeExpiry(g.expiresAt) ? '∞ Lifetime' : formatRemainingTime(g.expiresAt)}
+                  </span>
+                </div>
                 <Button
                   variant="ghost"
                   size="sm"

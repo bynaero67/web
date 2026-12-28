@@ -9,7 +9,13 @@ import {
   isPostgresActive,
   probePostgresConnection,
 } from '../db/index.ts';
-import { fortressStore, type IntegrationProvider } from '../db/fortress-store.ts';
+import {
+  fortressStore,
+  isLifetimeExpiry,
+  LIFETIME_EXPIRES_AT_ISO,
+  MAX_FINITE_KEY_HOURS,
+  type IntegrationProvider,
+} from '../db/fortress-store.ts';
 import type { CheckpointLinkConfig } from '../db/schema.ts';
 import {
   claimBotKeyFromLink,
@@ -818,7 +824,9 @@ export function createPublicAccessRouter(): Router {
       }
 
       const serverTime = new Date().toISOString();
-      const expiresAtIso = result.expiresAt ? new Date(result.expiresAt).toISOString() : null;
+      const lifetime = Boolean(result.expiresAt && isLifetimeExpiry(result.expiresAt));
+      const expiresAtIso =
+        !result.expiresAt || lifetime ? null : new Date(result.expiresAt).toISOString();
       const receipt = signValidationReceipt({
         valid: result.valid,
         status: result.status,
@@ -835,7 +843,8 @@ export function createPublicAccessRouter(): Router {
         valid: result.valid,
         status: result.status,
         tier: result.tier ?? null,
-        expiresAt: result.expiresAt ?? null,
+        expiresAt: expiresAtIso,
+        isLifetime: lifetime,
         remainingUses: result.remainingUses ?? null,
         serverTime,
         ...(nonce ? { nonce } : {}),
@@ -1870,6 +1879,7 @@ export function createFortressAdminRouter(): Router {
           redeemedAt: k.redeemedAt,
           lastValidatedAt: k.lastValidatedAt,
           expiresAt: k.expiresAt,
+          isLifetime: isLifetimeExpiry(k.expiresAt),
           createdAt: k.createdAt,
         })),
       });
@@ -1887,7 +1897,23 @@ export function createFortressAdminRouter(): Router {
         const count = Math.min(100, Math.max(1, Number(req.body?.count) || 1));
         const prefix =
           typeof req.body?.prefix === 'string' && req.body.prefix.trim() ? req.body.prefix : 'NR';
-        const expirationHours = Math.min(8760, Math.max(1, Number(req.body?.expirationHours) || 24));
+        const rawExp = req.body?.expirationHours;
+        const isLifetime =
+          req.body?.lifetime === true ||
+          req.body?.neverExpires === true ||
+          rawExp === 0 ||
+          rawExp === '0' ||
+          rawExp === null ||
+          rawExp === 'inf' ||
+          rawExp === 'lifetime';
+        const parsedExp = Number(rawExp);
+        if (!isLifetime && rawExp !== undefined && (!Number.isFinite(parsedExp) || parsedExp < 0)) {
+          res.status(400).json({ error: 'Expiration hours must be 0 (lifetime) or a positive number.' });
+          return;
+        }
+        const expirationHours = isLifetime
+          ? 0
+          : Math.min(MAX_FINITE_KEY_HOURS, Math.max(1, Number.isFinite(parsedExp) && parsedExp > 0 ? parsedExp : 24));
         const maxUses = Math.min(100000, Math.max(0, Number(req.body?.maxUses ?? 1)));
         const planId = typeof req.body?.planId === 'string' && req.body.planId ? req.body.planId : null;
         const tier =
@@ -1916,6 +1942,7 @@ export function createFortressAdminRouter(): Router {
           count,
           prefix,
           expirationHours,
+          lifetime: isLifetime,
           maxUses,
           planId,
           tier,
@@ -1938,6 +1965,7 @@ export function createFortressAdminRouter(): Router {
             count: generated.length,
             prefix,
             expirationHours,
+            lifetime: isLifetime,
             maxUses,
             tier,
           },
@@ -1976,6 +2004,7 @@ export function createFortressAdminRouter(): Router {
             tier: item.record.tier,
             maxUses: item.record.maxUses,
             expiresAt: item.record.expiresAt,
+            isLifetime: isLifetimeExpiry(item.record.expiresAt),
             createdAt: item.record.createdAt,
           })),
         });
@@ -2009,8 +2038,21 @@ export function createFortressAdminRouter(): Router {
         if (req.body?.maxUses !== undefined) {
           patch.maxUses = Math.max(0, Number(req.body.maxUses) || 0);
         }
-        if (req.body?.expirationHours !== undefined) {
-          const hrs = Math.max(1, Number(req.body.expirationHours) || 24);
+        if (
+          req.body?.lifetime === true ||
+          req.body?.neverExpires === true ||
+          req.body?.expirationHours === 0 ||
+          req.body?.expirationHours === '0' ||
+          req.body?.expirationHours === null
+        ) {
+          patch.expiresAt = new Date(LIFETIME_EXPIRES_AT_ISO);
+        } else if (req.body?.expirationHours !== undefined) {
+          const parsedHrs = Number(req.body.expirationHours);
+          if (!Number.isFinite(parsedHrs) || parsedHrs < 0) {
+            res.status(400).json({ error: 'Expiration hours must be 0 (lifetime) or a positive number.' });
+            return;
+          }
+          const hrs = Math.min(MAX_FINITE_KEY_HOURS, Math.max(1, parsedHrs));
           patch.expiresAt = new Date(Date.now() + hrs * 60 * 60 * 1000);
         }
         if (req.body?.allowedLoaderVersion !== undefined) {

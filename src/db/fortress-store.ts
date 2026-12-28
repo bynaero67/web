@@ -51,6 +51,16 @@ import {
 } from '../lib/verification-providers.ts';
 import type { VerificationProvider, VerificationProviderSummary } from '../types/naero.ts';
 
+export const LIFETIME_EXPIRES_AT_ISO = '9999-12-31T23:59:59.000Z';
+export const MAX_FINITE_KEY_HOURS = 87_600; // 10 years; use 0 / lifetime for never-expiring keys.
+
+export function isLifetimeExpiry(value: Date | string | null | undefined): boolean {
+  if (!value) return true;
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.getUTCFullYear() >= 9000;
+}
+
 export interface AccessPlanRecord {
   id: string;
   slug: string;
@@ -1396,6 +1406,7 @@ export const fortressStore = {
     count: number;
     prefix: string;
     expirationHours: number;
+    lifetime?: boolean;
     maxUses: number;
     planId?: string | null;
     tier: string;
@@ -1406,7 +1417,13 @@ export const fortressStore = {
   }): Promise<Array<{ record: AccessKeyRecord; plaintextKey: string }>> {
     const results: Array<{ record: AccessKeyRecord; plaintextKey: string }> = [];
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + input.expirationHours * 60 * 60 * 1000);
+    const isLifetime = input.lifetime === true || input.expirationHours === 0;
+    const boundedHours = isLifetime
+      ? 0
+      : Math.min(MAX_FINITE_KEY_HOURS, Math.max(1, Math.round(input.expirationHours || 24)));
+    const expiresAt = isLifetime
+      ? new Date(LIFETIME_EXPIRES_AT_ISO)
+      : new Date(now.getTime() + boundedHours * 60 * 60 * 1000);
     const db = getDrizzleDb();
 
     if (db) {

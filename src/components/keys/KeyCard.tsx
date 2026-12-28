@@ -114,7 +114,15 @@ function resolveStatus(raw: string): KeyStatus {
   return 'invalid';
 }
 
+export function isLifetimeExpiry(expiresIso?: string | null): boolean {
+  if (!expiresIso) return true;
+  const d = new Date(expiresIso);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.getUTCFullYear() >= 9000;
+}
+
 export function formatRemainingTime(expiresIso: string): string {
+  if (isLifetimeExpiry(expiresIso)) return 'Lifetime (∞)';
   const target = new Date(expiresIso).getTime();
   if (!Number.isFinite(target)) return 'Unknown';
   const diff = target - Date.now();
@@ -129,7 +137,7 @@ export function formatRemainingTime(expiresIso: string): string {
 }
 
 function formatShortDate(iso?: string | null): string {
-  if (!iso) return '—';
+  if (!iso || isLifetimeExpiry(iso)) return 'Never';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
