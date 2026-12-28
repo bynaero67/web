@@ -661,7 +661,7 @@ export function RbxBridgeMcpStudioPanel({
               {loader?.mcpUrl || '/api/mcp'}
             </code>
             <span aria-hidden="true">·</span>
-            <span>Top-center HUD (196×30)</span>
+            <span>Top-center capsule (244×36 · draggable)</span>
             <span aria-hidden="true">·</span>
             <span>{lastTicketExpiry ? 'Single-use link ready (10m)' : 'Single-use token protection'}</span>
             {confirmedContext?.game && (

@@ -904,6 +904,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
 local BRIDGE_URL = "${safeOrigin}"
@@ -911,115 +912,492 @@ local BRIDGE_TOKEN = "${safeToken}"
 local HEARTBEAT_INTERVAL = ${interval}
 local POLL_INTERVAL = 2
 
-local requestFn = request or http_request or (syn and syn.request) or (fluxus and fluxus.request)
-if not requestFn then
-    warn("[Naero RBX Bridge] Your executor does not expose an HTTP request function.")
-    return
+local function resolveRequestFn()
+    local candidates = {
+        request,
+        http_request,
+        (type(syn) == "table" and syn.request) or nil,
+        (type(http) == "table" and http.request) or nil,
+        (type(fluxus) == "table" and fluxus.request) or nil,
+        (type(krnl) == "table" and krnl.request) or nil,
+    }
+    if type(getgenv) == "function" then
+        local ok, env = pcall(getgenv)
+        if ok and type(env) == "table" then
+            table.insert(candidates, env.request)
+            table.insert(candidates, env.http_request)
+            if type(env.http) == "table" then table.insert(candidates, env.http.request) end
+            if type(env.syn) == "table" then table.insert(candidates, env.syn.request) end
+        end
+    end
+    for _, fn in ipairs(candidates) do
+        if type(fn) == "function" then return fn end
+    end
+    return nil
 end
 
-local localPlayer = Players.LocalPlayer
-local parentGui = (pcall(function() return CoreGui.Name end) and CoreGui) or localPlayer:WaitForChild("PlayerGui")
+local requestFn = resolveRequestFn()
 
-local existing = parentGui:FindFirstChild("NaeroRbxBridgeGui")
-if existing then existing:Destroy() end
+local localPlayer = Players.LocalPlayer
+if not localPlayer then
+    pcall(function()
+        localPlayer = Players.PlayerAdded:Wait()
+    end)
+end
+
+-- Robust GUI mounting compatible with all Roblox executors (gethui / syn / CoreGui / PlayerGui)
+local function destroyExistingGui(container)
+    if not container then return end
+    pcall(function()
+        local old = container:FindFirstChild("NaeroRbxBridgeGui")
+        if old then old:Destroy() end
+    end)
+end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "NaeroRbxBridgeGui"
 gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = false
-gui.DisplayOrder = 999
-gui.Parent = parentGui
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 2147483000
 
+local function mountGui(screenGui)
+    -- 1. Try executor hidden UI container first
+    if type(gethui) == "function" then
+        local ok, hui = pcall(gethui)
+        if ok and hui then
+            destroyExistingGui(hui)
+            local pOk = pcall(function() screenGui.Parent = hui end)
+            if pOk and screenGui.Parent == hui then return hui end
+        end
+    end
+    -- 2. Try syn.protect_gui + CoreGui
+    if type(syn) == "table" and type(syn.protect_gui) == "function" then
+        pcall(syn.protect_gui, screenGui)
+    end
+    destroyExistingGui(CoreGui)
+    local cOk = pcall(function() screenGui.Parent = CoreGui end)
+    if cOk and screenGui.Parent == CoreGui then return CoreGui end
+    -- 3. Fallback to PlayerGui (works on every client)
+    if localPlayer then
+        local okPg, pg = pcall(function() return localPlayer:WaitForChild("PlayerGui", 10) end)
+        if okPg and pg then
+            destroyExistingGui(pg)
+            local pOk = pcall(function() screenGui.Parent = pg end)
+            if pOk and screenGui.Parent == pg then return pg end
+        end
+    end
+    return nil
+end
+
+local mountedParent = mountGui(gui)
+if not mountedParent then
+    warn("[Naero RBX Bridge] Could not mount connection GUI.")
+    return
+end
+
+-- Colors (Naero Phantom Black + Ghost White + Crimson Accent)
+local COL_BG = Color3.fromRGB(11, 12, 16)
+local COL_SURFACE = Color3.fromRGB(19, 21, 27)
+local COL_BORDER = Color3.fromRGB(52, 56, 65)
+local COL_WHITE = Color3.fromRGB(242, 241, 237)
+local COL_MUTED = Color3.fromRGB(146, 148, 154)
+local COL_DIM = Color3.fromRGB(102, 106, 115)
+local COL_IDLE = Color3.fromRGB(163, 171, 184)
+local COL_GREEN = Color3.fromRGB(34, 197, 94)
+local COL_AMBER = Color3.fromRGB(245, 158, 11)
+local COL_RED = Color3.fromRGB(220, 38, 38)
+local COL_CRIMSON = Color3.fromRGB(181, 31, 50)
+
+-- Root container (top-center, draggable, starts slightly above screen for slide-in)
+local root = Instance.new("Frame")
+root.Name = "NaeroBridgeRoot"
+root.AnchorPoint = Vector2.new(0.5, 0)
+root.Size = UDim2.new(0, 244, 0, 36)
+root.Position = UDim2.new(0.5, 0, 0, -48)
+root.BackgroundTransparency = 1
+root.Parent = gui
+
+-- Main sleek capsule bar
 local card = Instance.new("Frame")
-card.Name = "StatusPill"
-card.AnchorPoint = Vector2.new(0.5, 0)
-card.Size = UDim2.new(0, 196, 0, 30)
-card.Position = UDim2.new(0.5, 0, 0, 8)
-card.BackgroundColor3 = Color3.fromRGB(13, 14, 18)
-card.BackgroundTransparency = 0.08
+card.Name = "StatusCapsule"
+card.Size = UDim2.new(1, 0, 0, 36)
+card.Position = UDim2.new(0, 0, 0, 0)
+card.BackgroundColor3 = COL_BG
+card.BackgroundTransparency = 0.06
 card.BorderSizePixel = 0
-card.Parent = gui
+card.ClipsDescendants = true
+card.Parent = root
 
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 8)
-corner.Parent = card
+local cardCorner = Instance.new("UICorner")
+cardCorner.CornerRadius = UDim.new(0, 10)
+cardCorner.Parent = card
 
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(56, 59, 66)
-stroke.Thickness = 1
-stroke.Transparency = 0.2
-stroke.Parent = card
+local cardStroke = Instance.new("UIStroke")
+cardStroke.Color = COL_BORDER
+cardStroke.Thickness = 1
+cardStroke.Transparency = 0.15
+cardStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+cardStroke.Parent = card
+
+-- Top hairline highlight
+local topSheen = Instance.new("Frame")
+topSheen.Size = UDim2.new(1, -24, 0, 1)
+topSheen.Position = UDim2.new(0, 12, 0, 0)
+topSheen.BackgroundColor3 = COL_WHITE
+topSheen.BackgroundTransparency = 0.88
+topSheen.BorderSizePixel = 0
+topSheen.Parent = card
+
+-- Bottom reactive accent progress bar
+local accentBar = Instance.new("Frame")
+accentBar.Size = UDim2.new(0.45, 0, 0, 2)
+accentBar.AnchorPoint = Vector2.new(0.5, 1)
+accentBar.Position = UDim2.new(0.5, 0, 1, 0)
+accentBar.BackgroundColor3 = COL_CRIMSON
+accentBar.BackgroundTransparency = 0.15
+accentBar.BorderSizePixel = 0
+accentBar.Parent = card
+
+local accentGrad = Instance.new("UIGradient")
+accentGrad.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 1),
+    NumberSequenceKeypoint.new(0.5, 0),
+    NumberSequenceKeypoint.new(1, 1),
+})
+accentGrad.Parent = accentBar
+
+-- Dual-layer animated status beacon
+local beaconWrap = Instance.new("Frame")
+beaconWrap.Size = UDim2.new(0, 18, 0, 18)
+beaconWrap.AnchorPoint = Vector2.new(0, 0.5)
+beaconWrap.Position = UDim2.new(0, 9, 0.5, 0)
+beaconWrap.BackgroundTransparency = 1
+beaconWrap.Parent = card
+
+local pulseRing = Instance.new("Frame")
+pulseRing.Size = UDim2.new(0, 8, 0, 8)
+pulseRing.AnchorPoint = Vector2.new(0.5, 0.5)
+pulseRing.Position = UDim2.new(0.5, 0, 0.5, 0)
+pulseRing.BackgroundColor3 = COL_IDLE
+pulseRing.BackgroundTransparency = 0.45
+pulseRing.BorderSizePixel = 0
+pulseRing.Parent = beaconWrap
+
+local pulseCorner = Instance.new("UICorner")
+pulseCorner.CornerRadius = UDim.new(1, 0)
+pulseCorner.Parent = pulseRing
 
 local dot = Instance.new("Frame")
 dot.Size = UDim2.new(0, 7, 0, 7)
-dot.AnchorPoint = Vector2.new(0, 0.5)
-dot.Position = UDim2.new(0, 10, 0.5, 0)
-dot.BackgroundColor3 = Color3.fromRGB(116, 122, 135)
+dot.AnchorPoint = Vector2.new(0.5, 0.5)
+dot.Position = UDim2.new(0.5, 0, 0.5, 0)
+dot.BackgroundColor3 = COL_IDLE
 dot.BorderSizePixel = 0
-dot.Parent = card
+dot.Parent = beaconWrap
 
 local dotCorner = Instance.new("UICorner")
 dotCorner.CornerRadius = UDim.new(1, 0)
 dotCorner.Parent = dot
 
+-- Brand wordmark
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 42, 1, 0)
-title.Position = UDim2.new(0, 22, 0, 0)
+title.Size = UDim2.new(0, 44, 1, 0)
+title.Position = UDim2.new(0, 30, 0, 0)
 title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
-title.TextSize = 10
-title.TextColor3 = Color3.fromRGB(242, 241, 237)
+title.TextSize = 11
+title.TextColor3 = COL_WHITE
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.TextYAlignment = Enum.TextYAlignment.Center
 title.Text = "NAERO"
 title.Parent = card
 
+-- Hairline separator
 local divider = Instance.new("Frame")
-divider.Size = UDim2.new(0, 1, 0, 12)
+divider.Size = UDim2.new(0, 1, 0, 13)
 divider.AnchorPoint = Vector2.new(0, 0.5)
-divider.Position = UDim2.new(0, 64, 0.5, 0)
-divider.BackgroundColor3 = Color3.fromRGB(56, 59, 66)
+divider.Position = UDim2.new(0, 76, 0.5, 0)
+divider.BackgroundColor3 = COL_BORDER
 divider.BorderSizePixel = 0
 divider.Parent = card
 
+-- Status label
 local statusLabel = Instance.new("TextLabel")
-statusLabel.Size = UDim2.new(1, -98, 1, 0)
-statusLabel.Position = UDim2.new(0, 71, 0, 0)
+statusLabel.Size = UDim2.new(0, 82, 1, 0)
+statusLabel.Position = UDim2.new(0, 84, 0, 0)
 statusLabel.BackgroundTransparency = 1
 statusLabel.Font = Enum.Font.GothamMedium
-statusLabel.TextSize = 9
-statusLabel.TextColor3 = Color3.fromRGB(163, 171, 184)
+statusLabel.TextSize = 10
+statusLabel.TextColor3 = COL_MUTED
 statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 statusLabel.TextYAlignment = Enum.TextYAlignment.Center
 statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
-statusLabel.Text = "CONNECTING..."
+statusLabel.Text = "CONNECTING"
 statusLabel.Parent = card
 
+-- Live ping readout
+local pingLabel = Instance.new("TextLabel")
+pingLabel.Size = UDim2.new(0, 38, 1, 0)
+pingLabel.AnchorPoint = Vector2.new(1, 0)
+pingLabel.Position = UDim2.new(1, -30, 0, 0)
+pingLabel.BackgroundTransparency = 1
+pingLabel.Font = Enum.Font.Code
+pingLabel.TextSize = 9
+pingLabel.TextColor3 = COL_DIM
+pingLabel.TextXAlignment = Enum.TextXAlignment.Right
+pingLabel.TextYAlignment = Enum.TextYAlignment.Center
+pingLabel.Text = "--"
+pingLabel.Parent = card
+
+-- Invisible click/drag toggle button across the bar body
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(1, -32, 1, 0)
+toggleBtn.Position = UDim2.new(0, 0, 0, 0)
+toggleBtn.BackgroundTransparency = 1
+toggleBtn.Text = ""
+toggleBtn.AutoButtonColor = false
+toggleBtn.Parent = card
+
+-- Vector close button (renders identically on every executor font)
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 18, 0, 18)
+closeBtn.Size = UDim2.new(0, 20, 0, 20)
 closeBtn.AnchorPoint = Vector2.new(1, 0.5)
-closeBtn.Position = UDim2.new(1, -6, 0.5, 0)
-closeBtn.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
+closeBtn.Position = UDim2.new(1, -7, 0.5, 0)
+closeBtn.BackgroundColor3 = COL_SURFACE
+closeBtn.BackgroundTransparency = 0.25
 closeBtn.BorderSizePixel = 0
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 10
-closeBtn.TextColor3 = Color3.fromRGB(163, 171, 184)
-closeBtn.Text = "×"
+closeBtn.Text = ""
+closeBtn.AutoButtonColor = false
 closeBtn.Parent = card
 
 local closeCorner = Instance.new("UICorner")
-closeCorner.CornerRadius = UDim.new(0, 5)
+closeCorner.CornerRadius = UDim.new(0, 6)
 closeCorner.Parent = closeBtn
+
+local function makeCrossBar(rot)
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 9, 0, 1.5)
+    bar.AnchorPoint = Vector2.new(0.5, 0.5)
+    bar.Position = UDim2.new(0.5, 0, 0.5, 0)
+    bar.Rotation = rot
+    bar.BackgroundColor3 = COL_MUTED
+    bar.BorderSizePixel = 0
+    bar.Parent = closeBtn
+    local bc = Instance.new("UICorner")
+    bc.CornerRadius = UDim.new(1, 0)
+    bc.Parent = bar
+    return bar
+end
+local xBar1 = makeCrossBar(45)
+local xBar2 = makeCrossBar(-45)
+
+closeBtn.MouseEnter:Connect(function()
+    pcall(function()
+        TweenService:Create(closeBtn, TweenInfo.new(0.14), { BackgroundColor3 = COL_CRIMSON, BackgroundTransparency = 0.1 }):Play()
+        xBar1.BackgroundColor3 = COL_WHITE
+        xBar2.BackgroundColor3 = COL_WHITE
+    end)
+end)
+closeBtn.MouseLeave:Connect(function()
+    pcall(function()
+        TweenService:Create(closeBtn, TweenInfo.new(0.14), { BackgroundColor3 = COL_SURFACE, BackgroundTransparency = 0.25 }):Play()
+        xBar1.BackgroundColor3 = COL_MUTED
+        xBar2.BackgroundColor3 = COL_MUTED
+    end)
+end)
+
+-- Expandable micro connection drawer (hidden until you click the capsule)
+local drawer = Instance.new("Frame")
+drawer.Name = "ConnectionDrawer"
+drawer.Size = UDim2.new(1, 0, 0, 0)
+drawer.Position = UDim2.new(0, 0, 0, 41)
+drawer.BackgroundColor3 = COL_BG
+drawer.BackgroundTransparency = 0.08
+drawer.BorderSizePixel = 0
+drawer.ClipsDescendants = true
+drawer.Visible = false
+drawer.Parent = root
+
+local drawerCorner = Instance.new("UICorner")
+drawerCorner.CornerRadius = UDim.new(0, 9)
+drawerCorner.Parent = drawer
+
+local drawerStroke = Instance.new("UIStroke")
+drawerStroke.Color = COL_BORDER
+drawerStroke.Thickness = 1
+drawerStroke.Transparency = 0.25
+drawerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+drawerStroke.Parent = drawer
+
+local infoGame = Instance.new("TextLabel")
+infoGame.Size = UDim2.new(1, -20, 0, 16)
+infoGame.Position = UDim2.new(0, 10, 0, 8)
+infoGame.BackgroundTransparency = 1
+infoGame.Font = Enum.Font.GothamMedium
+infoGame.TextSize = 10
+infoGame.TextColor3 = COL_WHITE
+infoGame.TextXAlignment = Enum.TextXAlignment.Left
+infoGame.TextTruncate = Enum.TextTruncate.AtEnd
+infoGame.Text = "Game: Loading..."
+infoGame.Parent = drawer
+
+local infoMeta = Instance.new("TextLabel")
+infoMeta.Size = UDim2.new(1, -20, 0, 14)
+infoMeta.Position = UDim2.new(0, 10, 0, 26)
+infoMeta.BackgroundTransparency = 1
+infoMeta.Font = Enum.Font.Code
+infoMeta.TextSize = 9
+infoMeta.TextColor3 = COL_MUTED
+infoMeta.TextXAlignment = Enum.TextXAlignment.Left
+infoMeta.TextTruncate = Enum.TextTruncate.AtEnd
+infoMeta.Text = "Executor: Detecting..."
+infoMeta.Parent = drawer
+
+local infoSession = Instance.new("TextLabel")
+infoSession.Size = UDim2.new(1, -86, 0, 14)
+infoSession.Position = UDim2.new(0, 10, 0, 44)
+infoSession.BackgroundTransparency = 1
+infoSession.Font = Enum.Font.Code
+infoSession.TextSize = 9
+infoSession.TextColor3 = COL_DIM
+infoSession.TextXAlignment = Enum.TextXAlignment.Left
+infoSession.TextTruncate = Enum.TextTruncate.AtEnd
+infoSession.Text = "Session: Pending"
+infoSession.Parent = drawer
+
+local reconnectBtn = Instance.new("TextButton")
+reconnectBtn.Size = UDim2.new(0, 68, 0, 19)
+reconnectBtn.AnchorPoint = Vector2.new(1, 0)
+reconnectBtn.Position = UDim2.new(1, -10, 0, 41)
+reconnectBtn.BackgroundColor3 = COL_SURFACE
+reconnectBtn.BorderSizePixel = 0
+reconnectBtn.Font = Enum.Font.GothamMedium
+reconnectBtn.TextSize = 9
+reconnectBtn.TextColor3 = COL_WHITE
+reconnectBtn.Text = "Reconnect"
+reconnectBtn.Parent = drawer
+
+local rcCorner = Instance.new("UICorner")
+rcCorner.CornerRadius = UDim.new(0, 5)
+rcCorner.Parent = reconnectBtn
+
+local rcStroke = Instance.new("UIStroke")
+rcStroke.Color = COL_BORDER
+rcStroke.Thickness = 1
+rcStroke.Parent = reconnectBtn
+
+-- Smooth slide-down entrance animation
+pcall(function()
+    TweenService:Create(
+        root,
+        TweenInfo.new(0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+        { Position = UDim2.new(0.5, 0, 0, 10) }
+    ):Play()
+end)
+
+-- Dragging support (mouse + touch) + click-to-toggle drawer
+local dragging = false
+local dragMoved = false
+local dragStartPos = nil
+local rootStartPos = nil
+local expanded = false
+
+toggleBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragMoved = false
+        dragStartPos = input.Position
+        rootStartPos = root.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if not dragging or not dragStartPos or not rootStartPos then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        local delta = input.Position - dragStartPos
+        if math.abs(delta.X) > 4 or math.abs(delta.Y) > 4 then
+            dragMoved = true
+            root.Position = UDim2.new(
+                rootStartPos.X.Scale,
+                rootStartPos.X.Offset + delta.X,
+                rootStartPos.Y.Scale,
+                math.max(4, rootStartPos.Y.Offset + delta.Y)
+            )
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if dragging and not dragMoved then
+            expanded = not expanded
+            if expanded then
+                drawer.Visible = true
+                root.Size = UDim2.new(0, 244, 0, 110)
+                pcall(function()
+                    TweenService:Create(drawer, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = UDim2.new(1, 0, 0, 68) }):Play()
+                end)
+            else
+                pcall(function()
+                    local tw = TweenService:Create(drawer, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = UDim2.new(1, 0, 0, 0) })
+                    tw:Play()
+                    tw.Completed:Connect(function()
+                        if not expanded then
+                            drawer.Visible = false
+                            root.Size = UDim2.new(0, 244, 0, 36)
+                        end
+                    end)
+                end)
+            end
+        end
+        dragging = false
+    end
+end)
 
 local active = true
 local sessionId = nil
+local currentAccent = COL_IDLE
+local detectedExecutor = "Unknown"
+local detectedGameName = tostring(game.Name)
 
-local function setVisualState(text, rgb)
+local function setVisualState(text, rgb, pingMs)
     statusLabel.Text = text
+    currentAccent = rgb
     dot.BackgroundColor3 = rgb
+    pulseRing.BackgroundColor3 = rgb
+    accentBar.BackgroundColor3 = rgb
+    if type(pingMs) == "number" then
+        pingLabel.Text = tostring(math.max(1, math.floor(pingMs))) .. "ms"
+        pingLabel.TextColor3 = rgb
+    elseif text == "FAILED" then
+        pingLabel.Text = "ERR"
+        pingLabel.TextColor3 = COL_RED
+    end
+    pcall(function()
+        statusLabel.TextColor3 = (text == "CONNECTED") and COL_WHITE or (text == "FAILED" and Color3.fromRGB(252, 165, 165) or COL_MUTED)
+    end)
 end
 
+-- Ambient beacon pulse ring loop
+task.spawn(function()
+    while active do
+        pcall(function()
+            pulseRing.Size = UDim2.new(0, 7, 0, 7)
+            pulseRing.BackgroundTransparency = 0.35
+            TweenService:Create(
+                pulseRing,
+                TweenInfo.new(1.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                { Size = UDim2.new(0, 20, 0, 20), BackgroundTransparency = 1 }
+            ):Play()
+        end)
+        task.wait(1.6)
+    end
+end)
+
 local function postJson(endpoint, payload)
+    if not requestFn then return nil, 0 end
+    local t0 = os.clock()
     local ok, res = pcall(function()
         return requestFn({
             Url = BRIDGE_URL .. endpoint,
@@ -1027,22 +1405,38 @@ local function postJson(endpoint, payload)
             Headers = {
                 ["Content-Type"] = "application/json",
                 ["X-Bridge-Key"] = BRIDGE_TOKEN,
+                ["Authorization"] = "Bearer " .. BRIDGE_TOKEN,
             },
             Body = HttpService:JSONEncode(payload),
         })
     end)
-    if not ok or not res then return nil end
+    local rtt = (os.clock() - t0) * 1000
+    if not ok or not res then return nil, rtt end
     local decodedOk, data = pcall(function() return HttpService:JSONDecode(res.Body) end)
-    return { statusCode = res.StatusCode or 0, data = decodedOk and data or nil }
+    return { statusCode = res.StatusCode or 0, data = decodedOk and data or nil }, rtt
 end
 
 local function shutdown()
     if not active then return end
     active = false
-    if sessionId then
-        postJson("/api/rbx-bridge/disconnect", { sessionId = sessionId })
+    local oldSession = sessionId
+    sessionId = nil
+    pcall(function()
+        local tw = TweenService:Create(
+            root,
+            TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+            { Position = UDim2.new(root.Position.X.Scale, root.Position.X.Offset, 0, -56) }
+        )
+        tw:Play()
+    end)
+    task.delay(0.24, function()
+        pcall(function() gui:Destroy() end)
+    end)
+    if oldSession then
+        task.spawn(function()
+            postJson("/api/rbx-bridge/disconnect", { sessionId = oldSession })
+        end)
     end
-    gui:Destroy()
 end
 
 closeBtn.MouseButton1Click:Connect(shutdown)
@@ -1056,8 +1450,8 @@ local function handleCommand(cmd)
     elseif action == "get_player_info" then
         local char = localPlayer and localPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        local pos = root and root.Position
+        local rootPart = char and char:FindFirstChild("HumanoidRootPart")
+        local pos = rootPart and rootPart.Position
         return true, {
             username = localPlayer and localPlayer.Name or nil,
             displayName = localPlayer and localPlayer.DisplayName or nil,
@@ -1075,7 +1469,7 @@ local function handleCommand(cmd)
             table.insert(names, p.Name)
         end
         return true, {
-            gameName = tostring(game.Name),
+            gameName = detectedGameName,
             placeId = game.PlaceId,
             playerCount = #names,
             players = names,
@@ -1090,8 +1484,8 @@ local function handleCommand(cmd)
         end)
         return ok, { notified = ok }
     elseif action == "set_overlay_text" then
-        local txt = tostring(args.text or "RBX BRIDGE CONNECTED")
-        statusLabel.Text = txt:sub(1, 40)
+        local txt = tostring(args.text or "CONNECTED")
+        statusLabel.Text = txt:sub(1, 24)
         return true, { text = statusLabel.Text }
     elseif action == "execute_lua" then
         local code = tostring(args.code or "")
@@ -1145,16 +1539,11 @@ local function handleCommand(cmd)
                 table.insert(teamsList, t.Name)
             end
         end)
-        local resolvedName = tostring(game.Name)
-        pcall(function()
-            local info = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
-            if info and info.Name then resolvedName = tostring(info.Name) end
-        end)
         return true, {
-            gameName = resolvedName,
+            gameName = detectedGameName,
             placeId = game.PlaceId,
             jobId = game.JobId,
-            executor = (type(identifyexecutor) == "function" and identifyexecutor()) or (type(getexecutorname) == "function" and getexecutorname()) or "Unknown",
+            executor = detectedExecutor,
             playerCount = #Players:GetPlayers(),
             nodeCount = nodeCount,
             remotes = remotes,
@@ -1170,7 +1559,7 @@ local function handleCommand(cmd)
     return false, "Unsupported action: " .. tostring(action)
 end
 
-local detectedExecutor = "Unknown"
+-- Detect executor immediately (non-blocking)
 pcall(function()
     if type(identifyexecutor) == "function" then
         local name = identifyexecutor()
@@ -1180,42 +1569,76 @@ pcall(function()
         if type(name) == "string" and #name > 0 then detectedExecutor = name end
     end
 end)
+infoMeta.Text = "Executor: " .. detectedExecutor
+infoGame.Text = "Game: " .. detectedGameName
 
-local detectedGameName = tostring(game.Name)
-pcall(function()
-    local info = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
-    if info and type(info.Name) == "string" and #info.Name > 0 then
-        detectedGameName = info.Name
-    end
-end)
-
-local handshake = postJson("/api/rbx-bridge/handshake", {
-    username = localPlayer and localPlayer.Name or nil,
-    userId = localPlayer and localPlayer.UserId or nil,
-    placeId = game.PlaceId,
-    gameName = detectedGameName,
-    executor = detectedExecutor,
-})
-
-if not handshake or handshake.statusCode ~= 200 or not handshake.data or handshake.data.connected ~= true then
-    setVisualState("FAILED", Color3.fromRGB(220, 38, 38))
+if not requestFn then
+    setVisualState("NO HTTP", COL_RED)
+    infoSession.Text = "Session: Executor missing request()"
     return
 end
 
-sessionId = handshake.data.sessionId
-setVisualState("CONNECTED", Color3.fromRGB(34, 197, 94))
+-- Fetch real Marketplace game name asynchronously so handshake never blocks
+task.spawn(function()
+    pcall(function()
+        local info = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+        if info and type(info.Name) == "string" and #info.Name > 0 then
+            detectedGameName = info.Name
+            infoGame.Text = "Game: " .. detectedGameName
+            if sessionId then
+                postJson("/api/rbx-bridge/handshake", {
+                    sessionId = sessionId,
+                    username = localPlayer and localPlayer.Name or nil,
+                    userId = localPlayer and localPlayer.UserId or nil,
+                    placeId = game.PlaceId,
+                    gameName = detectedGameName,
+                    executor = detectedExecutor,
+                })
+            end
+        end
+    end)
+end)
+
+local function performHandshake()
+    setVisualState("CONNECTING", COL_IDLE)
+    infoSession.Text = "Session: Handshaking..."
+    local handshake, rtt = postJson("/api/rbx-bridge/handshake", {
+        sessionId = sessionId,
+        username = localPlayer and localPlayer.Name or nil,
+        userId = localPlayer and localPlayer.UserId or nil,
+        placeId = game.PlaceId,
+        gameName = detectedGameName,
+        executor = detectedExecutor,
+    })
+    if not handshake or handshake.statusCode ~= 200 or not handshake.data or handshake.data.connected ~= true then
+        setVisualState("FAILED", COL_RED)
+        infoSession.Text = "Session: Auth failed"
+        return false
+    end
+    sessionId = handshake.data.sessionId
+    setVisualState("CONNECTED", COL_GREEN, rtt)
+    infoSession.Text = "Session: " .. tostring(sessionId):sub(1, 10) .. "..."
+    return true
+end
+
+reconnectBtn.MouseButton1Click:Connect(function()
+    if not active then return end
+    task.spawn(performHandshake)
+end)
 
 task.spawn(function()
+    if not performHandshake() then return end
+
     local elapsed = 0
     while active and sessionId do
-        TweenService:Create(dot, TweenInfo.new(0.6), { BackgroundTransparency = 0.45 }):Play()
-        task.wait(0.6)
-        TweenService:Create(dot, TweenInfo.new(0.6), { BackgroundTransparency = 0 }):Play()
-        task.wait(math.max(0.4, POLL_INTERVAL - 0.6))
-        if not active then break end
+        task.wait(POLL_INTERVAL)
+        if not active or not sessionId then break end
 
-        local poll = postJson("/api/rbx-bridge/poll", { sessionId = sessionId })
+        local poll, pollRtt = postJson("/api/rbx-bridge/poll", { sessionId = sessionId })
         if poll and poll.statusCode == 200 and poll.data and type(poll.data.commands) == "table" then
+            if pollRtt then
+                pingLabel.Text = tostring(math.max(1, math.floor(pollRtt))) .. "ms"
+            end
             for _, cmd in ipairs(poll.data.commands) do
                 local ok, out = handleCommand(cmd)
                 postJson("/api/rbx-bridge/result", {
@@ -1231,11 +1654,12 @@ task.spawn(function()
         elapsed = elapsed + POLL_INTERVAL
         if elapsed >= HEARTBEAT_INTERVAL then
             elapsed = 0
-            local hb = postJson("/api/rbx-bridge/heartbeat", { sessionId = sessionId })
+            local hb, hbRtt = postJson("/api/rbx-bridge/heartbeat", { sessionId = sessionId })
             if hb and hb.statusCode == 200 and hb.data and hb.data.connected == true then
-                setVisualState("CONNECTED", Color3.fromRGB(34, 197, 94))
+                setVisualState("CONNECTED", COL_GREEN, hbRtt)
             else
-                setVisualState("LOST", Color3.fromRGB(217, 119, 6))
+                setVisualState("LOST", COL_AMBER)
+                infoSession.Text = "Session: Heartbeat lost"
             end
         end
     end
@@ -1532,6 +1956,10 @@ export function createPublicRbxBridgeRouter(): Router {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    if (req.method === 'HEAD') {
+      res.status(200).end();
+      return;
+    }
     try {
       const ticketParam = typeof req.query.t === 'string' ? req.query.t.trim() : '';
       let authorized = false;
