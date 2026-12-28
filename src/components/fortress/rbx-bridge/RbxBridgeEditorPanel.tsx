@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   CheckCircle2,
   Cpu,
   Download,
+  FileCode2,
   FlaskConical,
   FolderTree,
   Gamepad2,
@@ -12,7 +13,9 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Upload,
   Wand2,
+  X,
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
@@ -129,6 +132,8 @@ export function RbxBridgeEditorPanel({
   const [runOutput, setRunOutput] = useState<{ ok: boolean; text: string } | null>(null);
   const [editorCode, setEditorCode] = useState(DEFAULT_EDITOR_CODE);
   const [filename, setFilename] = useState('naero-script-hub.luau');
+  const [attachedFile, setAttachedFile] = useState<{ name: string; sizeBytes: number; code: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const refreshBridge = useCallback(async () => {
     const [statusRes, aiRes] = await Promise.all([
@@ -391,7 +396,58 @@ export function RbxBridgeEditorPanel({
     setGenerating(false);
   };
 
+  const MAX_SCRIPT_BYTES = 20 * 1024 * 1024;
+  const INLINE_EDITOR_MAX_BYTES = 1 * 1024 * 1024;
+
+  const formatBytes = (bytes: number) => {
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${bytes} B`;
+  };
+
+  const handleLoadScriptFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_SCRIPT_BYTES) {
+      toast({
+        type: 'error',
+        title: 'File exceeds 20 MB limit',
+        description: `${file.name} is ${formatBytes(file.size)}. Maximum supported script size is 20 MB.`,
+      });
+      return;
+    }
+    try {
+      const text = await file.text();
+      setFilename(file.name);
+      setRunOutput(null);
+      if (file.size > INLINE_EDITOR_MAX_BYTES) {
+        setAttachedFile({ name: file.name, sizeBytes: file.size, code: text });
+        toast({
+          type: 'success',
+          title: 'Large script file loaded',
+          description: `${file.name} (${formatBytes(file.size)}) is ready to run directly.`,
+        });
+      } else {
+        setAttachedFile(null);
+        setEditorCode(text);
+        toast({
+          type: 'success',
+          title: 'Script loaded into editor',
+          description: `${file.name} (${formatBytes(file.size)})`,
+        });
+      }
+    } catch {
+      toast({ type: 'error', title: 'Could not read script file' });
+    }
+  };
+
   const handleRunEditorScript = async () => {
+    const activeCode = attachedFile ? attachedFile.code : editorCode;
+    if (!activeCode.trim()) {
+      toast({ type: 'warning', title: 'Script code is empty' });
+      return;
+    }
     setRunningEditor(true);
     setRunOutput(null);
     const res = await apiFetch<{
@@ -403,7 +459,7 @@ export function RbxBridgeEditorPanel({
       method: 'POST',
       body: JSON.stringify({
         sessionId: verifiedSession?.id || bridgeStatus?.activeSession?.id,
-        code: editorCode,
+        code: activeCode,
       }),
     });
     if (res.ok && res.data.ran) {
@@ -418,7 +474,8 @@ export function RbxBridgeEditorPanel({
   };
 
   const handleDownloadFile = () => {
-    const blob = new Blob([editorCode], { type: 'text/plain;charset=utf-8' });
+    const activeCode = attachedFile ? attachedFile.code : editorCode;
+    const blob = new Blob([activeCode], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -921,6 +978,21 @@ export function RbxBridgeEditorPanel({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".lua,.luau,.txt,text/plain"
+                className="hidden"
+                onChange={(e) => void handleLoadScriptFile(e)}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Load File (20 MB)</span>
+              </Button>
               <Button
                 variant="secondary"
                 size="sm"
@@ -929,7 +1001,7 @@ export function RbxBridgeEditorPanel({
                 onClick={() => void handleRunEditorScript()}
               >
                 <Play className="w-3.5 h-3.5" />
-                <span>Run in Executor</span>
+                <span>{attachedFile ? 'Run File' : 'Run in Executor'}</span>
               </Button>
               <Button variant="primary" size="sm" onClick={handleDownloadFile}>
                 <Download className="w-3.5 h-3.5" />
@@ -937,6 +1009,28 @@ export function RbxBridgeEditorPanel({
               </Button>
             </div>
           </div>
+
+          {attachedFile && (
+            <div className="rounded-xl border border-[#484A51]/70 bg-[#141518] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <FileCode2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-mono text-[#F2F1ED] truncate">{attachedFile.name}</div>
+                  <div className="text-[11px] text-[#747A87]">
+                    {formatBytes(attachedFile.sizeBytes)} loaded directly for execution (preview skipped to keep the editor responsive)
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachedFile(null)}
+                aria-label="Clear loaded file"
+                className="h-7 w-7 rounded-md border border-[#34363C] text-[#92949A] hover:text-[#F2F1ED] inline-flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {runOutput && (
             <div
@@ -953,7 +1047,10 @@ export function RbxBridgeEditorPanel({
 
           <LuaCodeEditor
             value={editorCode}
-            onChange={setEditorCode}
+            onChange={(next) => {
+              if (attachedFile) setAttachedFile(null);
+              setEditorCode(next);
+            }}
             filename={filename}
             heightClass="h-[540px]"
             showOutlineDefault

@@ -4,6 +4,7 @@ import type { AuthenticatedRequest, createRateLimiter } from './auth.ts';
 import {
   enqueueBridgeCommand,
   listBridgeSessions,
+  MAX_EXECUTE_LUA_BYTES,
   waitForBridgeCommandResult,
 } from './rbx-bridge.ts';
 
@@ -407,8 +408,9 @@ export function registerRbxBridgeEditorRoutes(
           res.status(400).json({ ok: false, error: 'Feature test code is required.' });
           return;
         }
-        if (code.length > 64_000) {
-          res.status(400).json({ ok: false, error: 'Test code exceeds 64 KB limit.' });
+        const codeBytes = Buffer.byteLength(code, 'utf8');
+        if (codeBytes > MAX_EXECUTE_LUA_BYTES) {
+          res.status(413).json({ ok: false, error: 'Test code exceeds 20 MB limit.' });
           return;
         }
 
@@ -422,7 +424,8 @@ export function registerRbxBridgeEditorRoutes(
           res.status(409).json({ ok: false, error: queued.error });
           return;
         }
-        const settled = await waitForBridgeCommandResult(queued.command.id, 12_000);
+        const waitMs = codeBytes > 256 * 1024 ? 30_000 : 12_000;
+        const settled = await waitForBridgeCommandResult(queued.command.id, waitMs);
         if (!settled) {
           res.status(504).json({ ok: false, passed: false, error: 'Command expired before result.' });
           return;
@@ -463,8 +466,9 @@ export function registerRbxBridgeEditorRoutes(
           res.status(400).json({ ok: false, error: 'Script code is empty.' });
           return;
         }
-        if (code.length > 64_000) {
-          res.status(400).json({ ok: false, error: 'Script exceeds 64 KB limit.' });
+        const codeBytes = Buffer.byteLength(code, 'utf8');
+        if (codeBytes > MAX_EXECUTE_LUA_BYTES) {
+          res.status(413).json({ ok: false, error: 'Script exceeds 20 MB limit.' });
           return;
         }
         const queued = await enqueueBridgeCommand({
@@ -477,7 +481,8 @@ export function registerRbxBridgeEditorRoutes(
           res.status(409).json({ ok: false, error: queued.error });
           return;
         }
-        const settled = await waitForBridgeCommandResult(queued.command.id, 12_000);
+        const waitMs = codeBytes > 256 * 1024 ? 30_000 : 12_000;
+        const settled = await waitForBridgeCommandResult(queued.command.id, waitMs);
         if (!settled || settled.status !== 'completed') {
           res.json({
             ok: true,

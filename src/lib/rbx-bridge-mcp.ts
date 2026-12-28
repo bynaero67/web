@@ -9,6 +9,8 @@ import {
   getBridgeStatusSnapshot,
   listBridgeLogs,
   listBridgeSessions,
+  MAX_BRIDGE_WAIT_MS,
+  MAX_EXECUTE_LUA_BYTES,
   verifyMcpBearerToken,
   waitForBridgeCommandResult,
   type RbxBridgeCommandAction,
@@ -121,13 +123,13 @@ const MCP_TOOLS = [
         args: {
           type: 'object',
           description:
-            'Action parameters: notify ({ title, text, duration }), set_overlay_text ({ text }), execute_lua ({ code }).',
+            'Action parameters: notify ({ title, text, duration }), set_overlay_text ({ text }), execute_lua ({ code } — up to 20 MB UTF-8).',
         },
         waitForResultMs: {
           type: 'integer',
           minimum: 500,
-          maximum: 12000,
-          description: 'How long to wait for the Roblox client to return the result (default 8000ms).',
+          maximum: 30000,
+          description: 'How long to wait for the Roblox client to return the result (default 8000ms, or 20000ms for large scripts).',
         },
       },
       required: ['action'],
@@ -214,12 +216,14 @@ async function handleToolCall(name: string, rawArgs: unknown) {
       }
       const sessionId = typeof args.sessionId === 'string' ? args.sessionId.trim() : undefined;
       const cmdArgs = args.args && typeof args.args === 'object' ? (args.args as Record<string, unknown>) : {};
+      let executeBytes = 0;
       if (action === 'execute_lua') {
         if (typeof cmdArgs.code !== 'string' || cmdArgs.code.trim().length === 0) {
           return toolText({ error: 'args.code (non-empty Lua string) is required for execute_lua.' }, true);
         }
-        if (cmdArgs.code.length > 64_000) {
-          return toolText({ error: 'args.code exceeds maximum size of 64 KB.' }, true);
+        executeBytes = Buffer.byteLength(cmdArgs.code, 'utf8');
+        if (executeBytes > MAX_EXECUTE_LUA_BYTES) {
+          return toolText({ error: 'args.code exceeds maximum size of 20 MB.' }, true);
         }
       }
 
@@ -233,10 +237,11 @@ async function handleToolCall(name: string, rawArgs: unknown) {
         return toolText({ error: queued.error }, true);
       }
 
+      const defaultWait = executeBytes > 256 * 1024 ? 20_000 : 8_000;
       const waitMs =
         typeof args.waitForResultMs === 'number' && Number.isFinite(args.waitForResultMs)
-          ? Math.max(500, Math.min(12_000, Math.round(args.waitForResultMs)))
-          : 8_000;
+          ? Math.max(500, Math.min(MAX_BRIDGE_WAIT_MS, Math.round(args.waitForResultMs)))
+          : defaultWait;
       const settled = await waitForBridgeCommandResult(queued.command.id, waitMs);
       return toolText(
         settled ?? queued.command,

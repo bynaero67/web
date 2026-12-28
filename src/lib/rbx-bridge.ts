@@ -104,6 +104,8 @@ const MAX_LOGS = 200;
 const MAX_COMMANDS = 200;
 const MAX_LOADER_TICKETS = 25;
 const MAX_SESSION_TOKENS = 100;
+export const MAX_EXECUTE_LUA_BYTES = 20 * 1024 * 1024; // 20 MB UTF-8
+export const MAX_BRIDGE_WAIT_MS = 30_000;
 const COMMAND_TTL_MS = 5 * 60 * 1000;
 const PROCESS_BOOT_AT = Date.now();
 
@@ -231,7 +233,7 @@ export function waitForBridgeCommandResult(
   if (existing.status === 'completed' || existing.status === 'failed') {
     return Promise.resolve(existing);
   }
-  const capped = Math.max(500, Math.min(12_000, timeoutMs));
+  const capped = Math.max(500, Math.min(MAX_BRIDGE_WAIT_MS, timeoutMs));
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       const list = commandWaiters.get(commandId);
@@ -2037,12 +2039,25 @@ export function createPublicRbxBridgeRouter(): Router {
       state.lastCommunicationAt = session.lastHeartbeatAt;
 
       const commands: Array<{ id: string; action: RbxBridgeCommandAction; args: Record<string, unknown> }> = [];
+      let batchBytes = 0;
+      const MAX_BATCH_BYTES = 256 * 1024;
       for (const cmd of commandStore.values()) {
         if (cmd.sessionId === sessionId && cmd.status === 'queued') {
+          const isExecuteLua = cmd.action === 'execute_lua' && typeof cmd.args.code === 'string';
+          const codeBytes = isExecuteLua ? Buffer.byteLength(cmd.args.code as string, 'utf8') : 0;
+          if (commands.length > 0 && batchBytes + codeBytes > MAX_BATCH_BYTES) {
+            // Deliver large scripts solo on the next poll so responses stay manageable.
+            break;
+          }
           cmd.status = 'dispatched';
           cmd.dispatchedAt = new Date().toISOString();
           commands.push({ id: cmd.id, action: cmd.action, args: cmd.args });
-          if (commands.length >= 10) break;
+          batchBytes += codeBytes;
+          if (isExecuteLua && codeBytes > 64 * 1024) {
+            // Free large script payload from server RAM immediately after handing it to the client.
+            cmd.args = { codeOmitted: true, sizeBytes: codeBytes };
+          }
+          if (batchBytes >= MAX_BATCH_BYTES || commands.length >= 10) break;
         }
       }
       res.json({ ok: true, commands });

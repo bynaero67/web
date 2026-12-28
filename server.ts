@@ -207,9 +207,12 @@ app.use((req, res, next) => {
   if (
     req.path === '/api/fortress/obfuscate' ||
     req.path === '/api/fortress/hosting' ||
-    /^\/api\/fortress\/hosting\/[^/]+$/.test(req.path)
+    /^\/api\/fortress\/hosting\/[^/]+$/.test(req.path) ||
+    (req.method === 'POST' && req.path === '/api/fortress/rbx-bridge/editor/run-script') ||
+    (req.method === 'POST' && req.path === '/api/fortress/rbx-bridge/editor/test-feature') ||
+    (req.method === 'POST' && req.path === '/api/mcp')
   ) {
-    // Allow up to 20 MB UTF-8 scripts with JSON escaping overhead for obfuscation and hosting.
+    // Allow up to 20 MB UTF-8 scripts with JSON escaping overhead for obfuscation, hosting, Roblox editor, and MCP.
     loaderSourceJsonParser(req, res, next);
     return;
   }
