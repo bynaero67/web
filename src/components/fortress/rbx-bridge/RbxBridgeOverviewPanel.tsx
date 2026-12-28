@@ -173,7 +173,8 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
       const res = await apiFetch<{
         ok: boolean;
         loadstring?: string;
-        expiresAt?: string;
+        expiresAt?: string | null;
+        persistent?: boolean;
         error?: string;
       }>('/api/fortress/rbx-bridge/loader-ticket', { method: 'POST' });
       if (!res.ok || !res.data.ok || !res.data.loadstring) {
@@ -189,7 +190,7 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
       toast({
         type: 'copied',
         title: 'Protected loadstring copied',
-        description: 'Ready to execute — single-use, expires in 10 minutes, master token stays hidden.',
+        description: 'Non-expiring protected link — master token stays hidden, revocable anytime.',
       });
       window.setTimeout(() => setCopiedLoadstring(false), 1800);
     } catch {
@@ -608,10 +609,10 @@ export function RbxBridgeOverviewPanel({ onNavigateSection }: RbxBridgeOverviewP
               </button>
             </div>
             <pre className="rounded-lg border border-[#41474C]/60 bg-[#0A0B0F] px-3 py-2.5 text-xs font-mono text-emerald-200 overflow-x-auto naero-ui-scroll">
-              <code>{loader?.loadstring || '-- Click Copy to mint a single-use link --'}</code>
+              <code>{loader?.loadstring || '-- Click Mint & Copy for a non-expiring protected link --'}</code>
             </pre>
             <p className="text-[11px] text-[#747A87]">
-              Clicking copy auto-embeds a fresh single-use ticket (expires in 10m and burns on first run). Your master bridge token is never put in the URL.
+              Clicking copy auto-embeds a non-expiring protected link that persists across restarts. Your master bridge token is never put in the URL, and you can revoke links anytime.
             </p>
           </div>
 

@@ -86,6 +86,8 @@ interface PersistedBridgeState {
   lastExternalLatencyMs: number | null;
   lastExternalError: string | null;
   connectedSinceAt: string | null;
+  loaderTicketHashes?: Array<{ hash: string; createdAt: string; createdBy: string }>;
+  sessionTokenHashes?: Array<{ hash: string; createdAt: string }>;
 }
 
 const INTEGRATION_KEY = 'rbx_bridge';
@@ -100,6 +102,8 @@ const STATE_SECRET_NAME = 'RBX_BRIDGE_RUNTIME_STATE';
 const MAX_SESSIONS = 100;
 const MAX_LOGS = 200;
 const MAX_COMMANDS = 200;
+const MAX_LOADER_TICKETS = 25;
+const MAX_SESSION_TOKENS = 100;
 const COMMAND_TTL_MS = 5 * 60 * 1000;
 const PROCESS_BOOT_AT = Date.now();
 
@@ -361,6 +365,8 @@ const EMPTY_STATE: PersistedBridgeState = {
   lastExternalLatencyMs: null,
   lastExternalError: null,
   connectedSinceAt: null,
+  loaderTicketHashes: [],
+  sessionTokenHashes: [],
 };
 
 let stateCache: PersistedBridgeState | null = null;
@@ -494,7 +500,13 @@ async function loadState(): Promise<PersistedBridgeState> {
     .getUnsealedIntegrationSecret(INTEGRATION_KEY, STATE_SECRET_NAME)
     .catch(() => null);
   if (!raw) {
-    stateCache = { ...EMPTY_STATE, sessions: [], logs: [] };
+    stateCache = {
+      ...EMPTY_STATE,
+      sessions: [],
+      logs: [],
+      loaderTicketHashes: [],
+      sessionTokenHashes: [],
+    };
     return stateCache;
   }
   try {
@@ -513,10 +525,32 @@ async function loadState(): Promise<PersistedBridgeState> {
       lastExternalLatencyMs: typeof parsed.lastExternalLatencyMs === 'number' ? parsed.lastExternalLatencyMs : null,
       lastExternalError: typeof parsed.lastExternalError === 'string' ? parsed.lastExternalError : null,
       connectedSinceAt: typeof parsed.connectedSinceAt === 'string' ? parsed.connectedSinceAt : null,
+      loaderTicketHashes: Array.isArray(parsed.loaderTicketHashes)
+        ? parsed.loaderTicketHashes
+            .filter(
+              (item): item is { hash: string; createdAt: string; createdBy: string } =>
+                Boolean(item && typeof item.hash === 'string' && typeof item.createdAt === 'string')
+            )
+            .slice(0, MAX_LOADER_TICKETS)
+        : [],
+      sessionTokenHashes: Array.isArray(parsed.sessionTokenHashes)
+        ? parsed.sessionTokenHashes
+            .filter(
+              (item): item is { hash: string; createdAt: string } =>
+                Boolean(item && typeof item.hash === 'string' && typeof item.createdAt === 'string')
+            )
+            .slice(0, MAX_SESSION_TOKENS)
+        : [],
     };
     return stateCache;
   } catch {
-    stateCache = { ...EMPTY_STATE, sessions: [], logs: [] };
+    stateCache = {
+      ...EMPTY_STATE,
+      sessions: [],
+      logs: [],
+      loaderTicketHashes: [],
+      sessionTokenHashes: [],
+    };
     return stateCache;
   }
 }
@@ -536,6 +570,8 @@ async function persistState(state: PersistedBridgeState, force = false): Promise
         ...state,
         sessions: state.sessions.slice(0, MAX_SESSIONS),
         logs: state.logs.slice(0, MAX_LOGS),
+        loaderTicketHashes: (state.loaderTicketHashes ?? []).slice(0, MAX_LOADER_TICKETS),
+        sessionTokenHashes: (state.sessionTokenHashes ?? []).slice(0, MAX_SESSION_TOKENS),
       }),
       isSecret: false,
       updatedByAdminId: null,
@@ -898,7 +934,7 @@ export function buildRbxBridgeLuaLoader(
   const safeToken = escapeLuaString(clientToken);
   const interval = Math.max(10, Math.min(120, Math.round(heartbeatSeconds)));
   return `-- Naero RBX Bridge + MCP Client Loader (Protected Session)
--- Loaded via single-use ticket: loadstring(game:HttpGet("${safeOrigin}/api/rbx-bridge/loader.lua?t=ONE_TIME_TICKET"))()
+-- Loaded via protected link: loadstring(game:HttpGet("${safeOrigin}/api/rbx-bridge/loader.lua?t=PROTECTED_TICKET"))()
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -1666,93 +1702,71 @@ task.spawn(function()
 end)`;
 }
 
-const BOOTSTRAP_TICKET_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const MAX_BOOTSTRAP_TICKETS = 25;
-const EPHEMERAL_SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
-const MAX_EPHEMERAL_SESSIONS = 40;
-
-interface BootstrapTicketRecord {
-  hash: string;
-  createdAtMs: number;
-  expiresAtMs: number;
-  createdBy: string;
-}
-
-interface EphemeralSessionTokenRecord {
-  hash: string;
-  createdAtMs: number;
-  expiresAtMs: number;
-}
-
-const bootstrapTickets: BootstrapTicketRecord[] = [];
-const ephemeralSessionTokens: EphemeralSessionTokenRecord[] = [];
-
-function pruneTokenStores(nowMs = Date.now()): void {
-  for (let i = bootstrapTickets.length - 1; i >= 0; i -= 1) {
-    if (bootstrapTickets[i].expiresAtMs <= nowMs) bootstrapTickets.splice(i, 1);
-  }
-  for (let i = ephemeralSessionTokens.length - 1; i >= 0; i -= 1) {
-    if (ephemeralSessionTokens[i].expiresAtMs <= nowMs) ephemeralSessionTokens.splice(i, 1);
-  }
-}
-
-function mintBootstrapTicket(createdBy: string): { ticket: string; expiresAt: string } {
-  const nowMs = Date.now();
-  pruneTokenStores(nowMs);
+async function mintBootstrapTicket(
+  createdBy: string,
+  existingState?: PersistedBridgeState
+): Promise<{ ticket: string; expiresAt: null }> {
+  const state = existingState ?? (await loadState());
   const ticket = `bt_${crypto.randomBytes(24).toString('hex')}`;
-  const expiresAtMs = nowMs + BOOTSTRAP_TICKET_TTL_MS;
-  bootstrapTickets.unshift({
+  if (!Array.isArray(state.loaderTicketHashes)) {
+    state.loaderTicketHashes = [];
+  }
+  state.loaderTicketHashes.unshift({
     hash: sha256Hex(ticket),
-    createdAtMs: nowMs,
-    expiresAtMs,
+    createdAt: new Date().toISOString(),
     createdBy,
   });
-  if (bootstrapTickets.length > MAX_BOOTSTRAP_TICKETS) {
-    bootstrapTickets.length = MAX_BOOTSTRAP_TICKETS;
+  if (state.loaderTicketHashes.length > MAX_LOADER_TICKETS) {
+    state.loaderTicketHashes.length = MAX_LOADER_TICKETS;
   }
-  return { ticket, expiresAt: new Date(expiresAtMs).toISOString() };
+  await persistState(state, true);
+  return { ticket, expiresAt: null };
 }
 
-function consumeBootstrapTicket(rawTicket: string): boolean {
+async function verifyBootstrapTicket(rawTicket: string): Promise<boolean> {
   if (!rawTicket || !rawTicket.startsWith('bt_') || rawTicket.length < 32) return false;
-  const nowMs = Date.now();
-  pruneTokenStores(nowMs);
+  const state = await loadState();
+  const list = state.loaderTicketHashes ?? [];
   const providedHash = sha256Hex(rawTicket);
-  const idx = bootstrapTickets.findIndex((t) => safeEqualHex(providedHash, t.hash));
-  if (idx === -1) return false;
-  // Atomically burn ticket on first valid fetch so leaked URLs cannot be reused.
-  bootstrapTickets.splice(idx, 1);
-  return true;
+  return list.some((t) => safeEqualHex(providedHash, t.hash));
 }
 
-function mintEphemeralSessionToken(): string {
-  const nowMs = Date.now();
-  pruneTokenStores(nowMs);
+async function mintSessionToken(): Promise<string> {
+  const state = await loadState();
   const token = `bs_${crypto.randomBytes(24).toString('hex')}`;
-  ephemeralSessionTokens.unshift({
-    hash: sha256Hex(token),
-    createdAtMs: nowMs,
-    expiresAtMs: nowMs + EPHEMERAL_SESSION_TTL_MS,
-  });
-  if (ephemeralSessionTokens.length > MAX_EPHEMERAL_SESSIONS) {
-    ephemeralSessionTokens.length = MAX_EPHEMERAL_SESSIONS;
+  if (!Array.isArray(state.sessionTokenHashes)) {
+    state.sessionTokenHashes = [];
   }
+  state.sessionTokenHashes.unshift({
+    hash: sha256Hex(token),
+    createdAt: new Date().toISOString(),
+  });
+  if (state.sessionTokenHashes.length > MAX_SESSION_TOKENS) {
+    state.sessionTokenHashes.length = MAX_SESSION_TOKENS;
+  }
+  await persistState(state, true);
   return token;
 }
 
-function verifyEphemeralSessionToken(rawToken: string): boolean {
+async function verifySessionToken(rawToken: string): Promise<boolean> {
   if (!rawToken || !rawToken.startsWith('bs_') || rawToken.length < 32) return false;
-  const nowMs = Date.now();
-  pruneTokenStores(nowMs);
+  const state = await loadState();
+  const list = state.sessionTokenHashes ?? [];
   const providedHash = sha256Hex(rawToken);
-  return ephemeralSessionTokens.some((t) => safeEqualHex(providedHash, t.hash));
+  return list.some((t) => safeEqualHex(providedHash, t.hash));
 }
 
-function revokeEphemeralSessionToken(rawToken: string): void {
+async function revokeSessionToken(rawToken: string): Promise<void> {
   if (!rawToken || !rawToken.startsWith('bs_')) return;
+  const state = await loadState();
+  const list = state.sessionTokenHashes;
+  if (!Array.isArray(list) || list.length === 0) return;
   const providedHash = sha256Hex(rawToken);
-  const idx = ephemeralSessionTokens.findIndex((t) => safeEqualHex(providedHash, t.hash));
-  if (idx !== -1) ephemeralSessionTokens.splice(idx, 1);
+  const idx = list.findIndex((t) => safeEqualHex(providedHash, t.hash));
+  if (idx !== -1) {
+    list.splice(idx, 1);
+    await persistState(state, true);
+  }
 }
 
 function extractClientBridgeToken(req: Request, allowQueryKey = false): string {
@@ -1767,9 +1781,9 @@ async function verifyClientBridgeToken(req: Request, allowQueryKey = false): Pro
   const provided = extractClientBridgeToken(req, allowQueryKey);
   if (!provided || provided.length < 16) return null;
 
-  // Ephemeral scoped session tokens are header-only (never accepted via URL query string)
+  // Scoped session tokens are header-only (never accepted via URL query string)
   if (!allowQueryKey && provided.startsWith('bs_')) {
-    return verifyEphemeralSessionToken(provided) ? provided : null;
+    return (await verifySessionToken(provided)) ? provided : null;
   }
 
   const storedHash = await fortressStore
@@ -1941,7 +1955,7 @@ export function createPublicRbxBridgeRouter(): Router {
         });
         await persistState(state, true);
       }
-      revokeEphemeralSessionToken(authorized);
+      await revokeSessionToken(authorized);
       res.json({ ok: true });
     } catch (err) {
       console.error('RBX Bridge disconnect error:', err);
@@ -1965,17 +1979,17 @@ export function createPublicRbxBridgeRouter(): Router {
       let authorized = false;
 
       if (ticketParam) {
-        authorized = consumeBootstrapTicket(ticketParam);
+        authorized = await verifyBootstrapTicket(ticketParam);
         if (!authorized) {
           res
             .status(401)
             .send(
-              '-- Naero RBX Bridge: ticket expired, invalid, or already used\nwarn("[Naero RBX Bridge] Protected link expired or already used. Copy a fresh loadstring from Fortress.")\nreturn nil\n'
+              '-- Naero RBX Bridge: protected link is invalid or revoked\nwarn("[Naero RBX Bridge] Protected link is invalid or revoked. Copy a fresh loadstring from Fortress.")\nreturn nil\n'
             );
           return;
         }
       } else {
-        // Fallback for direct header/legacy token requests; still returns an ephemeral session token inside Lua.
+        // Fallback for direct header/legacy token requests; still returns a scoped session token inside Lua.
         const verifiedMaster = await verifyClientBridgeToken(req, true);
         authorized = Boolean(verifiedMaster);
       }
@@ -1990,7 +2004,7 @@ export function createPublicRbxBridgeRouter(): Router {
       const config = await loadConfig();
       const origin = getAuthBaseUrl(req).replace(/\/+$/, '');
       const heartbeatSeconds = Math.max(15, Math.min(60, Math.floor(config.heartbeatTimeoutSeconds / 3)));
-      const sessionToken = mintEphemeralSessionToken();
+      const sessionToken = await mintSessionToken();
       res.status(200).send(buildRbxBridgeLuaLoader(origin, heartbeatSeconds, sessionToken));
     } catch {
       res.status(500).send('-- Naero RBX Bridge loader unavailable\nreturn nil\n');
@@ -2418,19 +2432,18 @@ export function registerRbxBridgeAdminRoutes(
 
   router.get('/rbx-bridge/loader', async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const config = await loadConfig();
+      const [config, state] = await Promise.all([loadConfig(), loadState()]);
       const origin = getAuthBaseUrl(req).replace(/\/+$/, '');
       const heartbeatSeconds = Math.max(15, Math.min(60, Math.floor(config.heartbeatTimeoutSeconds / 3)));
       const loaderUrl = `${origin}/api/rbx-bridge/loader.lua`;
-      pruneTokenStores();
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         origin,
         mcpUrl: `${origin}/api/mcp`,
         loaderUrl,
-        loadstring: `loadstring(game:HttpGet("${loaderUrl}?t=ONE_TIME_TICKET"))()`,
-        pendingTickets: bootstrapTickets.length,
-        activeEphemeralSessions: ephemeralSessionTokens.length,
+        loadstring: `loadstring(game:HttpGet("${loaderUrl}?t=PROTECTED_TICKET"))()`,
+        pendingTickets: state.loaderTicketHashes?.length ?? 0,
+        activeEphemeralSessions: state.sessionTokenHashes?.length ?? 0,
         endpoints: {
           handshake: `${origin}/api/rbx-bridge/handshake`,
           poll: `${origin}/api/rbx-bridge/poll`,
@@ -2452,24 +2465,23 @@ export function registerRbxBridgeAdminRoutes(
       try {
         const origin = getAuthBaseUrl(req).replace(/\/+$/, '');
         const loaderUrl = `${origin}/api/rbx-bridge/loader.lua`;
-        const { ticket, expiresAt } = mintBootstrapTicket(
-          req.currentUser?.displayUsername || req.currentUser?.id || 'Admin'
-        );
         const state = await loadState();
+        const createdBy = req.currentUser?.displayUsername || req.currentUser?.id || 'Admin';
         appendLog(state, {
           eventType: 'loader_ticket_created',
           level: 'info',
           status: 'minted',
-          description: `Single-use protected loadstring created by ${req.currentUser?.displayUsername || 'Admin'}.`,
+          description: `Non-expiring protected loadstring created by ${createdBy}.`,
         });
-        await persistState(state, false);
+        const { ticket } = await mintBootstrapTicket(createdBy, state);
         res.setHeader('Cache-Control', 'no-store');
         res.json({
           ok: true,
           loadstring: `loadstring(game:HttpGet("${loaderUrl}?t=${ticket}"))()`,
-          expiresAt,
-          ttlSeconds: Math.round(BOOTSTRAP_TICKET_TTL_MS / 1000),
-          singleUse: true,
+          expiresAt: null,
+          ttlSeconds: null,
+          singleUse: false,
+          persistent: true,
         });
       } catch {
         res.status(500).json({ ok: false, error: 'Unable to mint protected loadstring ticket.' });
@@ -2482,16 +2494,16 @@ export function registerRbxBridgeAdminRoutes(
     adminMutationLimiter,
     async (req: AuthenticatedRequest, res: Response) => {
       try {
-        const clearedTickets = bootstrapTickets.length;
-        const clearedSessions = ephemeralSessionTokens.length;
-        bootstrapTickets.length = 0;
-        ephemeralSessionTokens.length = 0;
         const state = await loadState();
+        const clearedTickets = state.loaderTicketHashes?.length ?? 0;
+        const clearedSessions = state.sessionTokenHashes?.length ?? 0;
+        state.loaderTicketHashes = [];
+        state.sessionTokenHashes = [];
         appendLog(state, {
           eventType: 'loader_tickets_revoked',
           level: 'warning',
           status: 'revoked',
-          description: `Revoked ${clearedTickets} pending link(s) and ${clearedSessions} ephemeral session token(s).`,
+          description: `Revoked ${clearedTickets} protected link(s) and ${clearedSessions} session token(s).`,
         });
         await persistState(state, true);
         res.json({

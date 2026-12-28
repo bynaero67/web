@@ -174,7 +174,7 @@ export function RbxBridgeMcpStudioPanel({
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [mintingLoadstring, setMintingLoadstring] = useState(false);
-  const [lastTicketExpiry, setLastTicketExpiry] = useState<string | null>(null);
+  const [ticketReady, setTicketReady] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const loadAll = useCallback(async (quiet = false) => {
@@ -233,7 +233,8 @@ export function RbxBridgeMcpStudioPanel({
     const res = await apiFetch<{
       ok: boolean;
       loadstring?: string;
-      expiresAt?: string;
+      expiresAt?: string | null;
+      persistent?: boolean;
       error?: string;
     }>('/api/fortress/rbx-bridge/loader-ticket', { method: 'POST' });
     setMintingLoadstring(false);
@@ -248,11 +249,11 @@ export function RbxBridgeMcpStudioPanel({
     try {
       await navigator.clipboard.writeText(res.data.loadstring);
       setCopiedField('loadstring');
-      setLastTicketExpiry(res.data.expiresAt ?? null);
+      setTicketReady(true);
       toast({
         type: 'success',
         title: 'Protected loadstring copied',
-        description: 'Ready to run — single-use, expires in 10m, never exposes your master token.',
+        description: 'Non-expiring protected link · master token stays hidden · revocable anytime.',
       });
       window.setTimeout(() => setCopiedField(null), 1800);
     } catch {
@@ -663,7 +664,7 @@ export function RbxBridgeMcpStudioPanel({
             <span aria-hidden="true">·</span>
             <span>Top-center capsule (244×36 · draggable)</span>
             <span aria-hidden="true">·</span>
-            <span>{lastTicketExpiry ? 'Single-use link ready (10m)' : 'Single-use token protection'}</span>
+            <span>{ticketReady ? 'Protected link ready (non-expiring)' : 'Non-expiring token protection'}</span>
             {confirmedContext?.game && (
               <>
                 <span aria-hidden="true">·</span>
